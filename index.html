@@ -148,6 +148,10 @@ summary::-webkit-details-marker{display:none}
 const SUPABASE_URL = "https://wvxwpxlexhjkptdbrxae.supabase.co";
 const SUPABASE_KEY = "sb_publishable_rOrLK1lL_PYZljk3nilvcg_L7lDtaoL";
 const CLUB_LABEL = "Fareham & Running Costs";
+// Reminders. Paste the VAPID PUBLIC key here (the private key never goes in the app).
+const VAPID_PUBLIC_KEY = "BFdb9-qfau_TbA4ccZB4G2pzeaUfuf8dBYj3TsTHTtdWbtQwwaxkwLYTW0gO1ogeIUS5xm3i3IWB6urQIAsdvBY";
+// The slug of the reminders Edge Function, as shown in its Endpoint URL in Supabase.
+const NOTIFY_FN = "bright-responder";
 // Paste your PayPal.Me link here, for example "https://paypal.me/yourname". Leave empty to hide the PayPal button.
 const PAYPAL_ME = "https://www.paypal.com/paypalme/antjames84";
 // Team badges: short code, background, text colour. Colours only, no club crests.
@@ -489,6 +493,11 @@ function viewRules() {
       <li>Entry for a first game is £10. 75% of the pot goes to the winner.</li>
       <li>The rest, shown as ${CLUB_LABEL}, goes towards Fareham Knights and the running of the game.</li>
       <li>The split for the current game is always shown on the Pot tab.</li></ul>
+    <h3>Reminders (optional)</h3><ul>
+      <li>If you are still in and have not picked, you can get a reminder 24 hours and 3 hours before the deadline. None are sent between 9pm and 8am.</li>
+      <li>On iPhone, open the page in Safari, tap Share, then Add to Home Screen, and open the app from its icon. Then go to Profile and turn on reminders.</li>
+      <li>On Android, allow notifications when asked. Adding the app to your Home Screen helps it work reliably.</li>
+      <li>Reminders are a courtesy. Always check the deadline yourself.</li></ul>
     <h3>Forgotten password?</h3><ul><li>Ask the organiser to set a new one for you. You can change it yourself any time from Profile.</li></ul>
   </div>`;
 }
@@ -497,6 +506,7 @@ function viewProfile() {
   const email = S.session?.user?.email || "";
   return `<h2>Profile</h2><div class="card"><div class="stat"><span class="muted">Name</span><b>${esc(S.profile?.display_name || "")}</b></div>
     <div class="stat"><span class="muted">Email</span><b>${esc(email)}</b></div></div>
+    ${pushCard()}
     <div class="card"><h3>Change password</h3><div id="pwmsg"></div>
     <form id="f-pw" autocomplete="on" novalidate>
       <input type="email" name="username" autocomplete="username" value="${esc(email)}" hidden>
@@ -510,8 +520,80 @@ function viewProfile() {
     <p class="muted small center" style="margin-top:14px">Knights Last Man Standing · v2</p>`;
 }
 
+/* ---------- reminders (push) ---------- */
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+function b64ToU8(b) {
+  const s = (b + "=".repeat((4 - (b.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+}
+async function pushState() {
+  const st = { supported: "serviceWorker" in navigator && "PushManager" in window && "Notification" in window, needsHome: isIOS && !isStandalone(), perm: "default", on: false, configured: !!VAPID_PUBLIC_KEY };
+  if (st.supported) {
+    st.perm = Notification.permission;
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const sub = reg && (await reg.pushManager.getSubscription());
+      st.on = !!sub && st.perm === "granted";
+      // Make sure this device is registered for the signed in player (ignored if it already is).
+      if (st.on && S.session) await sb.from("push_subscriptions").insert({ subscription: sub.toJSON() });
+    } catch (e) {}
+  }
+  S.push = st; if (S.tab === "profile") render();
+}
+async function enablePush() {
+  if (!VAPID_PUBLIC_KEY) return toast("Reminders have not been set up yet.");
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") { await pushState(); return toast("Notifications were not allowed."); }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(VAPID_PUBLIC_KEY) });
+    const r = await sb.from("push_subscriptions").insert({ subscription: sub.toJSON() });
+    if (r.error && !/duplicate|unique/i.test(r.error.message)) throw r.error;
+    toast("Reminders are on.");
+  } catch (e) { toast(friendly(e)); }
+  await pushState();
+}
+async function disablePush() {
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && (await reg.pushManager.getSubscription());
+    if (sub) { const ep = sub.endpoint; await sub.unsubscribe(); await sb.from("push_subscriptions").delete().eq("subscription->>endpoint", ep); }
+    toast("Reminders are off.");
+  } catch (e) { toast(friendly(e)); }
+  await pushState();
+}
+async function dropThisDevice() {
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && (await reg.pushManager.getSubscription());
+    if (sub) await sb.from("push_subscriptions").delete().eq("subscription->>endpoint", sub.endpoint);
+  } catch (e) {}
+}
+async function callFn(name, body) {
+  const r = await sb.functions.invoke(name, { body });
+  if (r.error) {
+    let m = "Request failed (" + (r.error.message || "no response") + ").";
+    try { const j = await r.error.context.json(); if (j && j.error) m = j.error; } catch (e) {}
+    throw new Error(m);
+  }
+  return r.data;
+}
+function pushCard() {
+  const st = S.push; if (!st) return "";
+  let body;
+  if (st.needsHome) body = `<p class="muted small" style="margin:0">On iPhone, reminders only work from the Home Screen app. Open this page in Safari, tap Share, then Add to Home Screen, and open the app from its new icon. Then come back here to turn reminders on.</p>`;
+  else if (!st.supported) body = `<p class="muted small" style="margin:0">This browser cannot receive reminders.</p>`;
+  else if (!st.configured) body = `<p class="muted small" style="margin:0">Reminders have not been switched on by the organiser yet.</p>`;
+  else if (st.perm === "denied") body = `<p class="muted small" style="margin:0">Notifications are blocked for this app in your phone settings. Allow them there, then come back here.</p>`;
+  else if (st.on) body = `<div class="row"><span class="chip alive">On</span><button class="sbtn" data-act="pushoff">Turn off</button></div>`;
+  else body = `<button class="btn" data-act="pushon">Turn on reminders</button>`;
+  return `<div class="card"><h3>Reminders</h3><p class="muted small">A nudge 24 hours and 3 hours before the deadline, only if you are still in and have not picked. Nothing between 9pm and 8am.</p>${body}</div>`;
+}
+
 /* ---------- admin ---------- */
-const ADM = { sec: "players", players: [], gws: [], gw: null, fx: [], edit: null, log: [] };
+const ADM = { sec: "players", players: [], gws: [], gw: null, fx: [], edit: null, log: [], nlog: [] };
 const STATUS_LABEL = { entries_open: "Entries open", running: "Running", finished: "Finished", rolled_over: "Rolled over" };
 
 function ukOffsetMs(ts) {
@@ -545,6 +627,7 @@ async function admLoad() {
   ]);
   for (const x of r) if (x.error) throw x.error;
   ADM.players = r[0].data || []; ADM.gws = r[1].data || []; ADM.log = r[2].data || [];
+  const nl = await sb.rpc("admin_notification_log"); ADM.nlog = nl.error ? [] : (nl.data || []);
   if (ADM.gw == null) ADM.gw = S.game ? S.game.current_gameweek : 16;
   await admLoadFixtures();
 }
@@ -633,6 +716,9 @@ function admMore() {
   const log = ADM.log.map((a) => `<div class="stat"><span>${esc(a.action.replace(/_/g, " "))}</span><span class="muted small">${esc(when(a.at))}</span></div>`).join("");
   return `<div class="card"><h3>Backup</h3><p class="muted small">Free Supabase projects have no automatic backups. Download a copy now and then. It holds games, entries, fixtures and picks for gameweeks past their deadline, and no emails.</p>
     <button class="btn" data-act="admexport">Download backup</button></div>
+    <div class="card"><h3>Reminders</h3><p class="muted small">Send a test to your own phone (turn reminders on in Profile first), or preview who would be reminded right now without sending anything.</p>
+    <button class="btn" data-act="admtest" style="margin-bottom:12px">Send me a test</button><button class="btn ghost" data-act="admpreview">Preview next reminder</button>
+    ${ADM.nlog.length ? `<div style="margin-top:12px">${ADM.nlog.map((n) => `<div class="stat"><span>${esc(n.kind.replace("reminder_", "Reminder ").replace("_", " "))} \u00b7 GW${n.gameweek}</span><span class="muted small">${esc(when(n.created_at))}</span></div>`).join("")}</div>` : `<p class="muted small" style="margin:12px 0 0">No reminders sent yet.</p>`}</div>
     <div class="card"><h3>Recent admin actions</h3>${log || `<p class="muted small" style="margin:0">Nothing yet.</p>`}</div>`;
 }
 
@@ -694,7 +780,17 @@ function showMsg(id, cls, text) { const el = document.getElementById(id); if (el
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act;
-  if (a === "tab") { S.tab = b.dataset.id; render(); window.scrollTo(0, 0); }
+  if (a === "tab") { S.tab = b.dataset.id; render(); window.scrollTo(0, 0); if (S.tab === "profile") pushState(); }
+  else if (a === "pushon") enablePush();
+  else if (a === "pushoff") disablePush();
+  else if (a === "admtest") { try { const d = await callFn(NOTIFY_FN, { type: "test" }); toast(d.sent ? "Test sent. Check your phone." : "Sent to nobody. Is this device subscribed?"); } catch (e) { toast(e.message); } }
+  else if (a === "admpreview") {
+    try {
+      const d = await callFn(NOTIFY_FN, { type: "auto_reminder", dry_run: true });
+      if (d.skipped) alert(d.skipped);
+      else alert("Gameweek " + d.gameweek + ", " + d.slot + " reminder.\n" + d.players_needing_reminder + " player(s) still need to pick; " + d.would_send_to + " have reminders switched on (" + d.devices + " device(s)).\n\nExample:\n" + (d.samples[0] ? d.samples[0].body : "none"));
+    } catch (e) { toast(e.message); }
+  }
   else if (a === "sel") { S.sel = Number(b.dataset.id); render(); }
   else if (a === "savepick") savePick();
   else if (a === "join") joinGame();
@@ -732,7 +828,7 @@ document.addEventListener("click", async (ev) => {
     link.download = "knights-lms-backup-" + new Date().toISOString().slice(0, 10) + ".json"; link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 4000);
   }
-  else if (a === "signout") { await sb.auth.signOut(); }
+  else if (a === "signout") { await doSignOut(); }
 });
 
 document.addEventListener("submit", async (ev) => {
@@ -787,6 +883,15 @@ document.addEventListener("change", async (ev) => {
 });
 
 /* ---------- session handling ---------- */
+// Sign out that cannot get stuck: if the server call fails or hangs, the phone still forgets the session.
+async function doSignOut() {
+  try { await Promise.race([dropThisDevice(), new Promise((r) => setTimeout(r, 2000))]); } catch (e) {}
+  try { await Promise.race([sb.auth.signOut({ scope: "local" }), new Promise((r) => setTimeout(r, 3000))]); } catch (e) {}
+  try { Object.keys(localStorage).filter((k) => k.startsWith("sb-")).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+  S.session = null; S.profile = null; S.game = null; S.entries = []; S.picks = []; S.avail = []; S.tab = "week"; S.loading = false;
+  render();
+}
+
 sb.auth.onAuthStateChange((event, session) => {
   // Not async and no Supabase calls inside the callback, to avoid a known deadlock.
   if (event === "INITIAL_SESSION") return; // start() below handles the first load
