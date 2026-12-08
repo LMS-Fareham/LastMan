@@ -137,6 +137,8 @@ summary::-webkit-details-marker{display:none}
 .toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;
   background:#26262f;border:1.5px solid var(--line);color:#fff;padding:11px 16px;border-radius:999px;font-size:14px;max-width:90%;text-align:center}
 .center{text-align:center}
+#ptr{position:fixed;top:calc(env(safe-area-inset-top) + 64px);left:50%;transform:translate(-50%,0);z-index:30;background:var(--card2);
+  border:1.5px solid var(--line);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600;color:var(--lime);opacity:0;pointer-events:none;transition:opacity .15s}
 .spin{padding:50px 0;text-align:center;color:var(--muted)}
 </style>
 </head>
@@ -439,7 +441,7 @@ function viewWeek() {
     const hc = heldCarried();
     const canJoin = g.status === "entries_open" && deadline() && !passed();
     body = introHero() + introTiles() + deadlineCard() +
-      (canJoin ? `<button class="btn" data-act="join" ${S.busy ? "disabled" : ""}>Join ${esc(g.name)}</button>
+      (canJoin ? `<button class="btn" data-act="join" ${S.busy ? "disabled" : ""}>Join \u00b7 starts gameweek ${g.start_gameweek}</button>
         <p class="muted small center" style="margin:10px 0 14px">Joining takes one tap. You can choose your team once the organiser has received your payment.</p>`
         : `<div class="card"><p class="muted" style="margin:0">Entries for this game have closed. Come back for the next one.</p></div>`) +
       (hc ? `<div class="msg ok">Your earlier payment is being held and will carry into the next game.</div>` : "") +
@@ -999,7 +1001,32 @@ document.addEventListener("visibilitychange", async () => {
   refresh(true);
 });
 
+/* ---------- pull down to refresh (reloads the app, so a new version is picked up too) ---------- */
+(function () {
+  let y0 = null, dy = 0, el = null; const THRESH = 80;
+  const bar = () => { if (!el) { el = document.createElement("div"); el.id = "ptr"; document.body.appendChild(el); } return el; };
+  document.addEventListener("touchstart", (e) => {
+    y0 = window.scrollY <= 0 && e.touches.length === 1 && !e.target.closest("textarea,select,input") ? e.touches[0].clientY : null; dy = 0;
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (y0 === null) return; dy = e.touches[0].clientY - y0;
+    if (dy > 10 && window.scrollY <= 0) {
+      const b = bar(); b.style.opacity = Math.min(1, dy / THRESH); b.style.transform = "translate(-50%," + Math.min(dy, 120) / 2 + "px)";
+      b.textContent = dy > THRESH ? "Release to refresh" : "Pull to refresh";
+    } else if (el) el.style.opacity = 0;
+  }, { passive: true });
+  document.addEventListener("touchend", () => {
+    if (y0 !== null && dy > THRESH && window.scrollY <= 0) {
+      bar().textContent = "Refreshing..."; bar().style.opacity = 1;
+      try { sessionStorage.setItem("lms-tab", S.tab === "admin" ? "profile" : S.tab); } catch (e) {}
+      setTimeout(() => location.reload(), 150);
+    } else if (el) el.style.opacity = 0;
+    y0 = null; dy = 0;
+  });
+})();
+
 (async function start() {
+  try { const t = sessionStorage.getItem("lms-tab"); if (t) { S.tab = t; sessionStorage.removeItem("lms-tab"); } } catch (e) {}
   const { data } = await sb.auth.getSession();
   S.session = data.session;
   if (S.session) { S.loading = true; render(); await refresh(); } else { S.loading = false; render(); }
