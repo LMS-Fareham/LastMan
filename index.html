@@ -714,9 +714,9 @@ document.addEventListener("click", async (ev) => {
     const pw = prompt("New password for " + name + " (at least 8 characters). Tell them privately, and they can change it in Profile.");
     if (pw === null) return;
     if (pw.length < 8) return toast("The password needs at least 8 characters.");
-    const r = await sb.functions.invoke("admin-reset-password", { body: { player_id: b.dataset.id, new_password: pw } });
+    const r = await sb.functions.invoke("clever-service", { body: { player_id: b.dataset.id, new_password: pw } });
     if (r.error) {
-      let m = "Could not reset the password.";
+      let m = "Could not reset the password (" + (r.error.message || "no response") + ").";
       try { const j = await r.error.context.json(); if (j && j.error) m = j.error; } catch (e) {}
       return toast(m);
     }
