@@ -293,7 +293,7 @@ function viewWeek() {
       ${S.money ? `<p class="muted" style="margin:8px 0 0">Winner's pot: ${gbp(S.money.winner_pot)}${w.length > 1 ? " shared between " + w.length : ""}</p>` : ""}</div>
       <p class="muted">The organiser will open the next game when ready.</p>`;
   } else if (g.status === "rolled_over") {
-    body = `<div class="card red"><h3>Nobody survived</h3><p style="margin:0">The pot of <b>${gbp(S.money?.total_pot)}</b> rolls over into the next game. Anyone who played this game can re-enter for £5. New players pay £10.</p></div>
+    body = `<div class="card red"><h3>Nobody survived</h3><p style="margin:0">The pot of <b>${gbp(S.money?.total_pot)}</b> rolls over into the next game. Anyone who played this game can re-enter for £5. New players pay ${gbp(Number(g.entry_fee) + Number(g.renewal_fee))}, the total everyone who has played so far has paid in.</p></div>
       <p class="muted">The organiser will open the next game soon.</p>`;
   } else if (!e) {
     const hc = heldCarried();
@@ -380,13 +380,13 @@ function viewRules() {
     <h3>How a game ends</h3><ul>
       <li>The game ends when exactly one player is left. That player wins the winner's pot.</li>
       <li>If more than one player is still in after gameweek 38, they share the winner's pot.</li>
-      <li>If everyone left is knocked out in the same gameweek, the pot rolls over into a new game. Anyone who played the rolled over game, whether they were in or out, can re-enter for £5. New players pay £10.</li></ul>
+      <li>If everyone left is knocked out in the same gameweek, the pot rolls over into a new game. Anyone who played the rolled over game, whether they were in or out, can re-enter for £5. New players pay the total that existing players have paid in so far, so it is always fair: £15 after one rollover, £20 after two, and so on.</li></ul>
     <h3>Starting a game</h3><ul>
       <li>A game needs at least 10 paid players. If fewer have paid by the first deadline, the start moves to the next gameweek.</li>
       <li>Entries close at the first deadline of the game. If you have not paid by then your entry is held, and once you have paid it carries into the next game.</li>
       <li>You can only play once the organiser has marked you as paid.</li></ul>
     <h3>The money</h3><ul>
-      <li>Entry is £10. 75% of the pot goes to the winner.</li>
+      <li>Entry for a first game is £10. 75% of the pot goes to the winner.</li>
       <li>The rest, shown as ${CLUB_LABEL}, goes towards Fareham Knights and the running of the game.</li>
       <li>The split for the current game is always shown on the Pot tab.</li></ul>
     <h3>Forgotten password?</h3><ul><li>Ask the organiser to set a new one for you. You can change it yourself any time from Profile.</li></ul>
