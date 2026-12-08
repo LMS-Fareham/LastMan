@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Knights LMS">
+<title>Knights Last Man Standing</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+:root{
+  --bg:#0b0b0c; --card:#161618; --card2:#1d1d20; --line:#2a2a2e;
+  --text:#f4f4f5; --muted:#9a9aa3; --red:#d71920; --red-soft:#3a1214;
+  --green:#2fbf71; --amber:#e0a526;
+  --radius:14px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+body{min-height:100vh;min-height:100dvh}
+#app{max-width:560px;margin:0 auto;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:2px solid var(--red);
+  padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;display:flex;align-items:center;gap:10px}
+header.top .logo{width:30px;height:30px;border-radius:50%;background:var(--red);color:#fff;font-weight:800;
+  font-size:11px;display:flex;align-items:center;justify-content:center;flex:none}
+header.top h1{font-size:17px;margin:0;flex:1;letter-spacing:.2px}
+header.top button{background:none;border:1px solid var(--line);color:var(--muted);border-radius:10px;padding:6px 10px;font-size:13px}
+main{flex:1;padding:16px 16px calc(84px + env(safe-area-inset-bottom))}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#101012;border-top:1px solid var(--line);
+  display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs .in{display:flex;width:100%;max-width:560px}
+nav.tabs button{flex:1;background:none;border:0;color:var(--muted);padding:9px 2px 8px;font-size:11px;
+  display:flex;flex-direction:column;align-items:center;gap:3px}
+nav.tabs button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav.tabs button.on{color:#fff}
+nav.tabs button.on svg{stroke:var(--red)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+.card.red{border-color:var(--red);background:linear-gradient(180deg,var(--red-soft),var(--card))}
+h2{font-size:20px;margin:4px 0 12px}
+h3{font-size:15px;margin:0 0 8px}
+p{margin:0 0 10px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.big{font-size:30px;font-weight:800;letter-spacing:.5px}
+.row{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line);color:var(--muted)}
+.chip.alive{color:var(--green);border-color:var(--green)}
+.chip.out{color:#ff7b80;border-color:#7a2a2d}
+.chip.winner{color:#111;background:var(--amber);border-color:var(--amber)}
+.chip.won{color:var(--green);border-color:var(--green)}
+.chip.lost,.chip.drew{color:#ff7b80;border-color:#7a2a2d}
+button.btn{width:100%;background:var(--red);color:#fff;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:700}
+button.btn:disabled{opacity:.45}
+button.btn.ghost{background:none;border:1px solid var(--line);color:var(--text);font-weight:600}
+input[type=text],input[type=email],input[type=password]{width:100%;background:#0f0f11;color:var(--text);
+  border:1px solid var(--line);border-radius:12px;padding:13px;font-size:16px;margin-bottom:10px}
+input:focus{outline:2px solid var(--red);outline-offset:0}
+label{display:block;font-size:13px;color:var(--muted);margin:0 0 4px}
+.msg{border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 12px}
+.msg.err{background:#2a1214;border:1px solid #7a2a2d;color:#ffb3b6}
+.msg.ok{background:#10261a;border:1px solid #1f6b43;color:#9be3bb}
+.auth{padding:calc(env(safe-area-inset-top) + 28px) 18px 30px;max-width:420px;margin:0 auto}
+.auth .brand{text-align:center;margin-bottom:22px}
+.auth .brand img{width:84px;height:84px;border-radius:50%}
+.auth .brand h1{font-size:22px;margin:10px 0 2px}
+.link{background:none;border:0;color:#ff7b80;font-size:15px;padding:10px;width:100%;text-align:center}
+.cd{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+.team{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card2);color:var(--text);
+  border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px;font-size:16px}
+.team .dot{width:20px;height:20px;border-radius:50%;border:2px solid #55555c;flex:none}
+.team.sel{border-color:var(--red);background:var(--red-soft)}
+.team.sel .dot{border-color:var(--red);background:var(--red);box-shadow:inset 0 0 0 4px var(--red-soft)}
+.team b{display:block}
+.team span{font-size:13px;color:var(--muted)}
+.stat{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)}
+.stat:last-child{border-bottom:0}
+.stat b{font-variant-numeric:tabular-nums}
+details{border-top:1px solid var(--line)}
+details:first-child{border-top:0}
+summary{list-style:none;cursor:pointer;padding:12px 0;display:flex;align-items:center;justify-content:space-between;gap:8px}
+summary::-webkit-details-marker{display:none}
+.hist{padding:0 0 10px}
+.hist div{display:flex;justify-content:space-between;gap:8px;padding:5px 0;font-size:14px;color:var(--muted)}
+.rules h3{margin-top:16px}
+.rules ul{padding-left:20px;margin:0 0 10px}
+.rules li{margin-bottom:6px}
+.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;
+  background:#26262a;border:1px solid var(--line);color:#fff;padding:11px 16px;border-radius:12px;font-size:14px;max-width:90%}
+.center{text-align:center}
+.spin{padding:50px 0;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+"use strict";
+const SUPABASE_URL = "https://wvxwpxlexhjkptdbrxae.supabase.co";
+const SUPABASE_KEY = "sb_publishable_rOrLK1lL_PYZljk3nilvcg_L7lDtaoL";
+const CLUB_LABEL = "Fareham & Running Costs";
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+});
+
+const S = {
+  session: null, profile: null, tab: "week", authMode: "signin", loading: true, loadError: "",
+  games: [], game: null, teams: [], teamName: {}, names: {}, entries: [], myEntries: [], picks: [],
+  gw: null, fixtures: [], avail: [], money: null, moneyBy: {}, winnersBy: {}, sel: null, busy: false
+};
+
+/* ---------- helpers ---------- */
+const $app = document.getElementById("app");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const gbp = (n) => { n = Number(n || 0); return "£" + (Number.isInteger(n) ? n : n.toFixed(2)); };
+const dtf = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+const when = (ts) => ts ? dtf.format(new Date(ts)) : "Time to be confirmed";
+const uid = () => S.session?.user?.id;
+const ICONS = {
+  week: '<path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>',
+  players: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.2a3 3 0 0 1 0 5.6M18 14.4c1.8.8 3 2.6 3 5.6"/>',
+  pot: '<circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.6-.9-1.5-1.2-2.5-1.2-1.5 0-2.6.8-2.6 2 0 3 5.4 1.4 5.4 4.2 0 1.2-1.1 2-2.8 2-1.1 0-2.1-.4-2.7-1.3M12 6.5V8M12 16v1.5"/>',
+  rules: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4zM5 17a3 3 0 0 1 3-3h11M9 8h6"/>',
+  profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>'
+};
+const TABS = [["week", "This week"], ["players", "Players"], ["pot", "Pot"], ["rules", "Rules"], ["profile", "Profile"]];
+const OUTCOME = { won: "Won", drew: "Drew", lost: "Lost", void: "Postponed", pending: "Pending" };
+const REASON = { forfeit: "No pick made", lost: "Lost", drew: "Drew" };
+
+let toastTimer;
+function toast(t) {
+  document.querySelectorAll(".toast").forEach((n) => n.remove());
+  const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => d.remove(), 3500);
+}
+function friendly(err) {
+  const m = (err && err.message) || String(err || "Something went wrong.");
+  if (m.includes("picks_no_repeat")) return "You have already used that team.";
+  if (m.includes("Invalid login")) return "Email or password not recognised.";
+  if (m.includes("already registered")) return "That email already has an account. Try signing in.";
+  if (m.includes("rate limit")) return "Too many attempts. Please wait a minute and try again.";
+  if (m.includes("permission denied")) return "You do not have permission to do that.";
+  return m;
+}
+
+/* ---------- data ---------- */
+async function loadData() {
+  const id = uid(); if (!id) return;
+  const [pr, gm, tm, me, win] = await Promise.all([
+    sb.from("profiles").select("id,display_name,is_admin"),
+    sb.from("games").select("*").order("id", { ascending: false }),
+    sb.from("teams").select("id,name").order("name"),
+    sb.from("entries").select("*").eq("player_id", id),
+    sb.from("entries").select("game_id,player_id").eq("status", "winner")
+  ]);
+  for (const r of [pr, gm, tm, me, win]) if (r.error) throw r.error;
+  S.names = Object.fromEntries(pr.data.map((p) => [p.id, p.display_name]));
+  S.profile = pr.data.find((p) => p.id === id) || null;
+  S.games = gm.data; S.game = gm.data[0] || null;
+  S.teams = tm.data; S.teamName = Object.fromEntries(tm.data.map((t) => [t.id, t.name]));
+  S.myEntries = me.data;
+  S.winnersBy = {};
+  win.data.forEach((w) => { (S.winnersBy[w.game_id] = S.winnersBy[w.game_id] || []).push(w.player_id); });
+
+  S.entries = []; S.picks = []; S.gw = null; S.fixtures = []; S.avail = []; S.money = null; S.moneyBy = {};
+  const g = S.game;
+  if (g) {
+    const [en, pk, gw, fx] = await Promise.all([
+      sb.from("entries").select("*").eq("game_id", g.id),
+      sb.from("picks").select("*").eq("game_id", g.id),
+      sb.from("gameweeks").select("*").eq("number", g.current_gameweek).maybeSingle(),
+      sb.from("fixtures").select("*").eq("gameweek", g.current_gameweek).order("kickoff", { nullsFirst: false })
+    ]);
+    for (const r of [en, pk, gw, fx]) if (r.error) throw r.error;
+    S.entries = en.data; S.picks = pk.data; S.gw = gw.data; S.fixtures = fx.data;
+    const mine = S.entries.find((e) => e.player_id === id);
+    if (mine && mine.paid && mine.status === "alive" && ["entries_open", "running"].includes(g.status)) {
+      const av = await sb.rpc("my_available_teams", { p_game: g.id });
+      if (av.error) throw av.error;
+      S.avail = av.data || [];
+    }
+    const monies = await Promise.all(S.games.map((x) => sb.rpc("game_money", { p_game: x.id })));
+    monies.forEach((r, i) => { if (!r.error && r.data && r.data[0]) S.moneyBy[S.games[i].id] = r.data[0]; });
+    S.money = S.moneyBy[g.id] || null;
+    const myPick = S.picks.find((p) => p.player_id === id && p.gameweek === g.current_gameweek);
+    S.sel = myPick ? myPick.team_id : null;
+  }
+}
+async function refresh(silent) {
+  if (!S.session) return;
+  try {
+    S.loadError = "";
+    await loadData();
+  } catch (e) {
+    const m = (e && e.message) || "";
+    if (/jwt|token/i.test(m)) { await sb.auth.signOut(); return; }
+    S.loadError = friendly(e);
+  }
+  S.loading = false;
+  const typing = S.tab === "profile" && silent;
+  if (!typing) render();
+}
+
+/* ---------- derived ---------- */
+const myEntry = () => S.entries.find((e) => e.player_id === uid()) || null;
+const deadline = () => (S.gw && S.gw.deadline ? new Date(S.gw.deadline) : null);
+const passed = () => { const d = deadline(); return !!d && d.getTime() <= Date.now(); };
+const myPickNow = () => S.game ? S.picks.find((p) => p.player_id === uid() && p.gameweek === S.game.current_gameweek) : null;
+const heldCarried = () => S.myEntries.find((e) => e.status === "held" && e.paid && !e.carried_to && (!S.game || e.game_id !== S.game.id));
+
+/* ---------- views ---------- */
+function viewAuth() {
+  const su = S.authMode === "signup";
+  return `<div class="auth">
+    <div class="brand"><img src="icon-192.png" alt=""><h1>Knights Last Man Standing</h1>
+      <div class="muted small">Premier League. One pick a week. Raising money for Fareham Knights.</div></div>
+    <div id="authmsg"></div>
+    <form id="${su ? "f-signup" : "f-signin"}" autocomplete="on" novalidate>
+      ${su ? `<label for="dn">Display name (shown to other players)</label>
+        <input id="dn" name="name" type="text" autocomplete="nickname" maxlength="40" required>` : ""}
+      <label for="em">Email</label>
+      <input id="em" name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="none" required>
+      <label for="pw">Password${su ? " (at least 8 characters)" : ""}</label>
+      <input id="pw" name="password" type="password" autocomplete="${su ? "new-password" : "current-password"}" required>
+      <button class="btn" type="submit">${su ? "Create account" : "Sign in"}</button>
+    </form>
+    <button class="link" data-act="authmode">${su ? "I already have an account" : "New here? Create an account"}</button>
+    <p class="muted small center">Forgotten your password? Ask the organiser to set a new one for you.</p>
+  </div>`;
+}
+
+function deadlineCard() {
+  const d = deadline();
+  if (!S.gw || !d) return `<div class="card"><h3>Deadline</h3><p class="muted" style="margin:0">Kick-off times for gameweek ${S.game.current_gameweek} are not confirmed yet, so picks are not open. They open as soon as the organiser sets the times.</p></div>`;
+  if (passed()) return `<div class="card"><h3>Deadline passed</h3><p class="muted" style="margin:0">Picks closed on ${esc(when(S.gw.deadline))} (UK time).</p></div>`;
+  return `<div class="card red"><div class="muted small">Picks close ${esc(when(S.gw.deadline))} (UK time)</div>
+    <div class="cd" id="cd">--</div><div class="muted small">First kick-off of the gameweek</div></div>`;
+}
+
+function fixturesCard() {
+  if (!S.fixtures.length) return "";
+  const rows = S.fixtures.map((f) => `<div class="stat"><span>${esc(S.teamName[f.home_team_id])} v ${esc(S.teamName[f.away_team_id])}</span>
+    <span class="muted small">${f.status === "postponed" ? "Postponed" : f.status === "played" ? f.home_goals + "-" + f.away_goals : esc(when(f.kickoff))}</span></div>`).join("");
+  return `<div class="card"><details><summary><h3 style="margin:0">Gameweek ${S.game.current_gameweek} matches</h3><span class="muted small">Show</span></summary>${rows}</details></div>`;
+}
+
+function pickCard() {
+  const mine = myPickNow(); const open = !!deadline() && !passed();
+  let h = "";
+  if (mine) {
+    const f = S.fixtures.find((x) => x.home_team_id === mine.team_id || x.away_team_id === mine.team_id);
+    const opp = f ? S.teamName[f.home_team_id === mine.team_id ? f.away_team_id : f.home_team_id] : "";
+    h += `<div class="card"><div class="muted small">Your pick for gameweek ${S.game.current_gameweek}</div>
+      <div class="big">${esc(S.teamName[mine.team_id])}</div>${opp ? `<div class="muted">v ${esc(opp)}</div>` : ""}
+      <div class="muted small" style="margin-top:6px">${open ? "You can change it until the deadline." : "Locked in."}</div></div>`;
+  } else if (!open) {
+    h += `<div class="card"><h3>No pick made</h3><p class="muted" style="margin:0">${deadline() ? "You did not pick before the deadline, so you will be out when the gameweek is settled." : "Picks are not open yet."}</p></div>`;
+  }
+  if (open) {
+    if (!S.avail.length) {
+      h += `<div class="card"><p class="muted" style="margin:0">No teams are available to pick right now.</p></div>`;
+    } else {
+      const rows = S.avail.map((t) => `<button class="team ${S.sel === t.team_id ? "sel" : ""}" data-act="sel" data-id="${t.team_id}">
+        <i class="dot"></i><div><b>${esc(t.team_name)}</b><span>${t.is_home ? "Home" : "Away"} v ${esc(t.opponent_name)} · ${esc(when(t.kickoff))}</span></div></button>`).join("");
+      const changed = !mine || S.sel !== mine.team_id;
+      h += `<div class="card"><h3>${mine ? "Change your pick" : "Choose your team to win"}</h3>
+        <p class="muted small">Teams you have already used do not appear. Other players cannot see your pick until the deadline.</p>${rows}
+        <button class="btn" data-act="savepick" ${(!S.sel || !changed || S.busy) ? "disabled" : ""}>${S.busy ? "Saving..." : mine ? "Save change" : "Lock in pick"}</button></div>`;
+    }
+  }
+  return h;
+}
+
+function viewWeek() {
+  const g = S.game;
+  if (S.loadError) return `<div class="msg err">${esc(S.loadError)}</div>`;
+  if (!g) return `<div class="card"><h2>No game yet</h2><p class="muted">The organiser has not opened a game. You will see it here as soon as one is open.</p></div>`;
+  const e = myEntry(); const me = uid();
+  const head = `<div class="row" style="margin-bottom:8px"><h2 style="margin:0">${esc(g.name)}</h2>
+    <span class="chip">${{ entries_open: "Entries open", running: "Running", finished: "Finished", rolled_over: "Rolled over" }[g.status]}</span></div>`;
+  let body = "";
+
+  if (g.status === "finished") {
+    const w = (S.winnersBy[g.id] || []).map((x) => esc(S.names[x] || "Player"));
+    const won = (S.winnersBy[g.id] || []).includes(me);
+    body = `<div class="card red"><h3>${won ? "You won" : "Game over"}</h3><p style="margin:0">${w.length > 1 ? "Winners (sharing the pot): " : "Winner: "}<b>${w.join(", ") || "None"}</b></p>
+      ${S.money ? `<p class="muted" style="margin:8px 0 0">Winner's pot: ${gbp(S.money.winner_pot)}${w.length > 1 ? " shared between " + w.length : ""}</p>` : ""}</div>
+      <p class="muted">The organiser will open the next game when ready.</p>`;
+  } else if (g.status === "rolled_over") {
+    body = `<div class="card red"><h3>Nobody survived</h3><p style="margin:0">The pot of <b>${gbp(S.money?.total_pot)}</b> rolls over into the next game. Anyone who played this game can re-enter for £5. New players pay £10.</p></div>
+      <p class="muted">The organiser will open the next game soon.</p>`;
+  } else if (!e) {
+    const hc = heldCarried();
+    const canJoin = g.status === "entries_open" && deadline() && !passed();
+    body = `<div class="card"><h3>You are not in this game</h3>
+      <p class="muted">Entry is £${Number(g.entry_fee)} for new players${g.previous_game_id ? ", or £" + Number(g.renewal_fee) + " if you played the previous game that rolled over" : ""}. You can pick once the organiser marks you as paid.</p>
+      ${canJoin ? `<button class="btn" data-act="join" ${S.busy ? "disabled" : ""}>Join this game</button>` : `<p class="muted" style="margin:0">Entries for this game have closed. Come back for the next one.</p>`}</div>`;
+    if (hc) body += `<div class="msg ok">Your earlier payment is being held and will carry into the next game.</div>`;
+    body += deadlineCard();
+  } else if (e.status === "held") {
+    body = `<div class="card"><h3>Your entry is held</h3><p class="muted" style="margin:0">${e.paid ? "You paid, but this game started before it could include you. Your payment carries into the next game automatically." : "This game started before your payment was received. If you pay the organiser, it will carry into the next game."}</p></div>`;
+  } else if (!e.paid) {
+    body = `<div class="card red"><h3>You have joined</h3><p style="margin:0">Please pay <b>${gbp(e.fee_due)}</b> to the organiser. Once you are marked as paid, you can choose your team here.</p></div>${deadlineCard()}`;
+  } else if (e.status === "out") {
+    const mine = myPickNow();
+    body = `<div class="card"><h3>You are out</h3><p style="margin:0">Out in gameweek ${e.out_gameweek}: ${esc(REASON[e.out_reason] || "")}. You can still follow the game on the Players tab.</p></div>`;
+  } else if (e.status === "winner") {
+    body = `<div class="card red"><h3>You won</h3><p style="margin:0">Congratulations. The organiser will arrange your prize.</p></div>`;
+  } else {
+    const waiting = g.status === "entries_open" ? `<div class="msg ok">The game starts once the first deadline passes, as long as at least ${g.min_entrants} players have paid. You can make your pick now.</div>` : "";
+    body = `<div class="muted small" style="margin:-4px 0 10px">Gameweek ${g.current_gameweek} · You are <b style="color:var(--green)">in</b></div>${waiting}${deadlineCard()}${pickCard()}`;
+  }
+  return head + body + fixturesCard();
+}
+
+function viewPlayers() {
+  const g = S.game;
+  if (!g) return `<div class="card"><h2>Players</h2><p class="muted">No game yet.</p></div>`;
+  const list = S.entries.filter((e) => e.paid && e.status !== "held");
+  const rank = { winner: 0, alive: 1, out: 2 };
+  list.sort((a, b) => (rank[a.status] - rank[b.status]) || ((b.out_gameweek || 0) - (a.out_gameweek || 0)) ||
+    (S.names[a.player_id] || "").localeCompare(S.names[b.player_id] || ""));
+  const alive = list.filter((e) => e.status !== "out").length;
+  const rows = list.map((e) => {
+    const pks = S.picks.filter((p) => p.player_id === e.player_id).sort((a, b) => b.gameweek - a.gameweek);
+    const cur = pks.find((p) => p.gameweek === g.current_gameweek);
+    let curTxt = "";
+    if (e.status === "out") curTxt = "Out in GW" + e.out_gameweek + " · " + (REASON[e.out_reason] || "");
+    else if (cur) curTxt = "GW" + g.current_gameweek + ": " + (S.teamName[cur.team_id] || "");
+    else curTxt = passed() ? "No pick" : "Pick hidden until deadline";
+    const hist = pks.length ? pks.map((p) => `<div><span>GW${p.gameweek} · ${esc(S.teamName[p.team_id])}</span><span class="chip ${p.outcome}">${OUTCOME[p.outcome]}</span></div>`).join("") : `<div><span>No picks to show yet</span></div>`;
+    return `<details><summary><div><b>${esc(S.names[e.player_id] || "Player")}${e.player_id === uid() ? " (you)" : ""}</b>
+      <div class="muted small">${esc(curTxt)}</div></div><span class="chip ${e.status}">${e.status === "alive" ? "In" : e.status === "winner" ? "Winner" : "Out"}</span></summary><div class="hist">${hist}</div></details>`;
+  }).join("");
+  return `<h2>Players</h2><div class="card"><div class="row"><b>${alive} in</b><span class="muted">${list.length - alive} out · ${list.length} paid</span></div></div>
+    <div class="card" style="padding:4px 16px">${rows || `<p class="muted" style="padding:12px 0;margin:0">No paid players yet.</p>`}</div>
+    <p class="muted small">Tap a player to see their previous picks. Picks are revealed to everyone once the deadline passes.</p>`;
+}
+
+function viewPot() {
+  const g = S.game; const m = S.money;
+  if (!g || !m) return `<div class="card"><h2>Pot</h2><p class="muted">No game yet.</p></div>`;
+  const pct = g.winner_share_pct;
+  const hist = S.games.map((x) => {
+    const mm = S.moneyBy[x.id]; const w = (S.winnersBy[x.id] || []).map((id) => esc(S.names[id] || "Player")).join(", ");
+    const st = { entries_open: "Entries open", running: "Running", finished: "Finished", rolled_over: "Rolled over" }[x.status];
+    return `<div class="stat"><span>${esc(x.name)}<br><span class="muted small">${st}${w ? " · " + w : ""}</span></span><b>${mm ? gbp(mm.total_pot) : ""}</b></div>`;
+  }).join("");
+  return `<h2>Pot</h2><div class="card red"><div class="muted small">Total prize pot</div><div class="big">${gbp(m.total_pot)}</div>
+    <div class="muted small">${m.paid_entries} paid ${m.paid_entries === 1 ? "entry" : "entries"}${Number(g.pot_carried_in) > 0 ? " plus " + gbp(g.pot_carried_in) + " rolled over" : ""}</div></div>
+    <div class="card"><div class="stat"><span>Winner's pot (${pct}%)</span><b>${gbp(m.winner_pot)}</b></div>
+    <div class="stat"><span>${CLUB_LABEL} (${100 - pct}%)</span><b>${gbp(m.club_pot)}</b></div></div>
+    <p class="muted small">Entry is £${Number(g.entry_fee)}, or £${Number(g.renewal_fee)} to re-enter a rolled over game. The pot only counts players the organiser has marked as paid.</p>
+    <h3 style="margin-top:18px">All games</h3><div class="card" style="padding:4px 16px">${hist}</div>`;
+}
+
+function viewRules() {
+  return `<h2>How it works</h2><div class="card rules">
+    <h3 style="margin-top:0">The game</h3><ul>
+      <li>Each gameweek, pick one Premier League team to win.</li>
+      <li>If your team wins, you stay in and pick again next week. If it draws or loses, you are out.</li>
+      <li>If you have not picked by the deadline, you are out.</li>
+      <li>You can change your pick as often as you like until the deadline.</li></ul>
+    <h3>Deadline</h3><ul>
+      <li>The deadline is the first kick-off of the gameweek. If there is a Friday match, your pick must be in before that Friday kick-off.</li>
+      <li>All times are UK time.</li>
+      <li>Nobody can see anyone else's pick until the deadline has passed.</li></ul>
+    <h3>Using each team once</h3><ul>
+      <li>You cannot pick the same team twice. Teams you have used disappear from your list.</li>
+      <li>Once you have used all 20 teams, your list resets and you can start again.</li></ul>
+    <h3>Postponed matches</h3><ul>
+      <li>If your team's match is postponed, your pick is void: you stay in and that team goes back on your list.</li>
+      <li>A match marked as postponed never counts for this game, even if it is played later.</li></ul>
+    <h3>How a game ends</h3><ul>
+      <li>The game ends when exactly one player is left. That player wins the winner's pot.</li>
+      <li>If more than one player is still in after gameweek 38, they share the winner's pot.</li>
+      <li>If everyone left is knocked out in the same gameweek, the pot rolls over into a new game. Anyone who played the rolled over game, whether they were in or out, can re-enter for £5. New players pay £10.</li></ul>
+    <h3>Starting a game</h3><ul>
+      <li>A game needs at least 10 paid players. If fewer have paid by the first deadline, the start moves to the next gameweek.</li>
+      <li>Entries close at the first deadline of the game. If you have not paid by then your entry is held, and once you have paid it carries into the next game.</li>
+      <li>You can only play once the organiser has marked you as paid.</li></ul>
+    <h3>The money</h3><ul>
+      <li>Entry is £10. 75% of the pot goes to the winner.</li>
+      <li>The rest, shown as ${CLUB_LABEL}, goes towards Fareham Knights and the running of the game.</li>
+      <li>The split for the current game is always shown on the Pot tab.</li></ul>
+    <h3>Forgotten password?</h3><ul><li>Ask the organiser to set a new one for you. You can change it yourself any time from Profile.</li></ul>
+  </div>`;
+}
+
+function viewProfile() {
+  const email = S.session?.user?.email || "";
+  return `<h2>Profile</h2><div class="card"><div class="stat"><span class="muted">Name</span><b>${esc(S.profile?.display_name || "")}</b></div>
+    <div class="stat"><span class="muted">Email</span><b>${esc(email)}</b></div></div>
+    <div class="card"><h3>Change password</h3><div id="pwmsg"></div>
+    <form id="f-pw" autocomplete="on" novalidate>
+      <input type="email" name="username" autocomplete="username" value="${esc(email)}" hidden>
+      <label for="np">New password (at least 8 characters)</label>
+      <input id="np" name="password" type="password" autocomplete="new-password" required>
+      <label for="np2">Repeat new password</label>
+      <input id="np2" name="password2" type="password" autocomplete="new-password" required>
+      <button class="btn" type="submit">Change password</button></form></div>
+    <button class="btn ghost" data-act="signout">Sign out</button>
+    <p class="muted small center" style="margin-top:14px">Knights Last Man Standing · v1 · player screens</p>`;
+}
+
+/* ---------- render ---------- */
+let cdTimer;
+function render() {
+  clearInterval(cdTimer);
+  if (!S.session) { $app.innerHTML = viewAuth(); return; }
+  const views = { week: viewWeek, players: viewPlayers, pot: viewPot, rules: viewRules, profile: viewProfile };
+  const body = S.loading ? `<div class="spin">Loading...</div>` : views[S.tab]();
+  $app.innerHTML = `<header class="top"><div class="logo">LMS</div><h1>Knights Last Man Standing</h1><button data-act="refresh" aria-label="Refresh">Refresh</button></header>
+    <main>${body}</main>
+    <nav class="tabs"><div class="in">${TABS.map(([k, l]) => `<button data-act="tab" data-id="${k}" class="${S.tab === k ? "on" : ""}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg>${l}</button>`).join("")}</div></nav>`;
+  startCountdown();
+}
+function startCountdown() {
+  const el = document.getElementById("cd"); const d = deadline();
+  if (!el || !d) return;
+  const tick = () => {
+    let s = Math.floor((d.getTime() - Date.now()) / 1000);
+    if (s <= 0) { clearInterval(cdTimer); refresh(); return; }
+    const days = Math.floor(s / 86400); s -= days * 86400;
+    const h = Math.floor(s / 3600); s -= h * 3600; const m = Math.floor(s / 60); s -= m * 60;
+    el.textContent = (days ? days + "d " : "") + h + "h " + String(m).padStart(2, "0") + "m " + String(s).padStart(2, "0") + "s";
+  };
+  tick(); cdTimer = setInterval(tick, 1000);
+}
+
+/* ---------- actions ---------- */
+async function savePick() {
+  if (S.busy || !S.sel) return;
+  const g = S.game; const mine = myPickNow(); S.busy = true; render();
+  const r = mine
+    ? await sb.from("picks").update({ team_id: S.sel }).eq("id", mine.id)
+    : await sb.from("picks").insert({ game_id: g.id, gameweek: g.current_gameweek, team_id: S.sel });
+  S.busy = false;
+  if (r.error) { toast(friendly(r.error)); await refresh(); return; }
+  toast("Pick saved: " + S.teamName[S.sel]);
+  await refresh();
+}
+async function joinGame() {
+  if (S.busy) return; S.busy = true; render();
+  const r = await sb.rpc("join_game"); S.busy = false;
+  if (r.error) { toast(friendly(r.error)); await refresh(); return; }
+  toast("You have joined. Please pay the organiser."); await refresh();
+}
+function showMsg(id, cls, text) { const el = document.getElementById(id); if (el) el.innerHTML = `<div class="msg ${cls}">${esc(text)}</div>`; }
+
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-act]"); if (!b) return;
+  const a = b.dataset.act;
+  if (a === "tab") { S.tab = b.dataset.id; render(); window.scrollTo(0, 0); }
+  else if (a === "sel") { S.sel = Number(b.dataset.id); render(); }
+  else if (a === "savepick") savePick();
+  else if (a === "join") joinGame();
+  else if (a === "refresh") { toast("Refreshing..."); await refresh(); }
+  else if (a === "authmode") { S.authMode = S.authMode === "signin" ? "signup" : "signin"; render(); }
+  else if (a === "signout") { await sb.auth.signOut(); }
+});
+
+document.addEventListener("submit", async (ev) => {
+  const f = ev.target; ev.preventDefault();
+  const fd = new FormData(f); const btn = f.querySelector("button[type=submit]");
+  if (f.id === "f-signin" || f.id === "f-signup") {
+    const email = String(fd.get("email") || "").trim(); const password = String(fd.get("password") || "");
+    if (!email || !password) return showMsg("authmsg", "err", "Please enter your email and password.");
+    btn.disabled = true;
+    if (f.id === "f-signin") {
+      const r = await sb.auth.signInWithPassword({ email, password });
+      if (r.error) { btn.disabled = false; showMsg("authmsg", "err", friendly(r.error)); }
+    } else {
+      const name = String(fd.get("name") || "").trim();
+      if (name.length < 2) { btn.disabled = false; return showMsg("authmsg", "err", "Please enter a display name of at least 2 characters."); }
+      if (password.length < 8) { btn.disabled = false; return showMsg("authmsg", "err", "Your password needs at least 8 characters."); }
+      const ok = await sb.rpc("name_available", { p_name: name });
+      if (ok.error) { btn.disabled = false; return showMsg("authmsg", "err", friendly(ok.error)); }
+      if (ok.data === false) { btn.disabled = false; return showMsg("authmsg", "err", "That display name is already taken. Please choose another."); }
+      const r = await sb.auth.signUp({ email, password, options: { data: { display_name: name } } });
+      if (r.error) { btn.disabled = false; return showMsg("authmsg", "err", friendly(r.error)); }
+      if (!r.data.session) { btn.disabled = false; showMsg("authmsg", "err", "Account created but you are not signed in. Email confirmation is probably still switched on in Supabase."); }
+    }
+  } else if (f.id === "f-pw") {
+    const p1 = String(fd.get("password") || ""), p2 = String(fd.get("password2") || "");
+    if (p1.length < 8) return showMsg("pwmsg", "err", "Your new password needs at least 8 characters.");
+    if (p1 !== p2) return showMsg("pwmsg", "err", "The two passwords do not match.");
+    btn.disabled = true;
+    const r = await sb.auth.updateUser({ password: p1 });
+    btn.disabled = false;
+    if (r.error) showMsg("pwmsg", "err", friendly(r.error));
+    else { f.reset(); showMsg("pwmsg", "ok", "Password changed."); }
+  }
+});
+
+/* ---------- session handling ---------- */
+sb.auth.onAuthStateChange((event, session) => {
+  // Not async and no Supabase calls inside the callback, to avoid a known deadlock.
+  if (event === "INITIAL_SESSION") return; // start() below handles the first load
+  const had = !!S.session; S.session = session;
+  setTimeout(() => {
+    if (session) { if (!had) { S.loading = true; S.tab = "week"; render(); refresh(); } }
+    else { S.profile = null; S.game = null; S.entries = []; S.picks = []; render(); }
+  }, 0);
+});
+
+// Phones suspend the page in the background; make sure the token is fresh and the data is current on return.
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState !== "visible" || !S.session) return;
+  await sb.auth.getSession();
+  refresh(true);
+});
+
+(async function start() {
+  const { data } = await sb.auth.getSession();
+  S.session = data.session;
+  if (S.session) { S.loading = true; render(); await refresh(); } else { S.loading = false; render(); }
+})();
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+</script>
+</body>
+</html>
