@@ -237,7 +237,10 @@ async function loadData() {
     if (mine && mine.paid && mine.status === "alive" && ["entries_open", "running"].includes(g.status)) {
       const av = await sb.rpc("my_available_teams", { p_game: g.id });
       if (av.error) throw av.error;
-      S.avail = av.data || [];
+      S.avail = (av.data || []).slice().sort((x, y) => {
+        const kx = x.kickoff ? new Date(x.kickoff).getTime() : Infinity, ky = y.kickoff ? new Date(y.kickoff).getTime() : Infinity;
+        return kx - ky || x.team_name.localeCompare(y.team_name);
+      });
     }
     const monies = await Promise.all(S.games.map((x) => sb.rpc("game_money", { p_game: x.id })));
     monies.forEach((r, i) => { if (!r.error && r.data && r.data[0]) S.moneyBy[S.games[i].id] = r.data[0]; });
@@ -565,7 +568,8 @@ function admPlayers() {
       : `<span class="chip ${p.paid ? "alive" : ""}">${p.paid ? "Paid" : "Unpaid"}</span>`;
     const sub = [p.email, p.entry_id ? gbp(p.fee_due) + " " + p.entry_type : "", p.held_paid && !p.entry_id ? "Paid earlier, carries into the next game" : ""].filter(Boolean).join(" · ");
     return `<div class="rp"><div style="min-width:0"><b>${esc(p.display_name)}</b>${p.entry_status ? ` <span class="chip ${p.entry_status}">${esc(p.entry_status)}</span>` : ""}
-      <div class="muted small" style="overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div></div><div style="margin-left:auto">${right}</div></div>`;
+      <div class="muted small" style="overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div>
+      ${p.player_id !== uid() ? `<button class="link" style="text-align:left;padding:4px 0 0;font-size:13px" data-act="admreset" data-id="${esc(p.player_id)}" data-name="${esc(p.display_name)}">Reset password</button>` : ""}</div><div style="margin-left:auto">${right}</div></div>`;
   }).join("");
   return `<div class="card"><div class="row"><b>${paid} paid</b><span class="muted small">${g ? "minimum " + g.min_entrants + " to start" : "no game yet"}</span></div></div>
     <div class="card" style="padding:4px 16px">${rows || `<p class="muted" style="padding:12px 0;margin:0">No players yet.</p>`}</div>
@@ -704,6 +708,19 @@ document.addEventListener("click", async (ev) => {
   else if (a === "admsettle") {
     if (confirm("Settle gameweek " + S.game.current_gameweek + "? This marks the picks and puts players out. It cannot be undone."))
       admRun(() => sb.rpc("admin_settle_gameweek", { p_game: S.game.id }), (d) => d ? "Settled: " + d.alive + " still in (" + d.result.replace("_", " ") + ")" : "Settled");
+  }
+  else if (a === "admreset") {
+    const name = b.dataset.name;
+    const pw = prompt("New password for " + name + " (at least 8 characters). Tell them privately, and they can change it in Profile.");
+    if (pw === null) return;
+    if (pw.length < 8) return toast("The password needs at least 8 characters.");
+    const r = await sb.functions.invoke("admin-reset-password", { body: { player_id: b.dataset.id, new_password: pw } });
+    if (r.error) {
+      let m = "Could not reset the password.";
+      try { const j = await r.error.context.json(); if (j && j.error) m = j.error; } catch (e) {}
+      return toast(m);
+    }
+    toast("Password reset for " + name);
   }
   else if (a === "admedit") { ADM.edit = Number(b.dataset.id); render(); }
   else if (a === "admcancel") { ADM.edit = null; render(); }
