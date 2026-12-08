@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Knights LMS">
-<title>Knights Last Man Standing</title>
+<title>Fareham Knights Last Man Standing</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -36,7 +36,7 @@ header.top{position:sticky;top:0;z-index:5;background:rgba(13,13,18,.82);backdro
   border-bottom:1px solid var(--line);padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;display:flex;align-items:center;gap:10px}
 header.top .logo{width:32px;height:32px;border-radius:50%;background:var(--lime);color:#0D0D12;font-weight:800;
   font-size:11px;display:flex;align-items:center;justify-content:center;flex:none;box-shadow:2px 2px 0 var(--purple)}
-header.top h1{font-size:17px;margin:0;flex:1;letter-spacing:.2px}
+header.top h1{font-size:15px;line-height:1.15;margin:0;flex:1;letter-spacing:.2px}
 header.top button{background:none;border:1.5px solid var(--line);color:var(--muted);border-radius:999px;padding:6px 12px;font-size:13px}
 main{flex:1;padding:16px 16px calc(110px + env(safe-area-inset-bottom))}
 main.withbar{padding-bottom:calc(180px + env(safe-area-inset-bottom))}
@@ -137,6 +137,10 @@ summary::-webkit-details-marker{display:none}
 .toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;
   background:#26262f;border:1.5px solid var(--line);color:#fff;padding:11px 16px;border-radius:999px;font-size:14px;max-width:90%;text-align:center}
 .center{text-align:center}
+a.sbtn{text-decoration:none;display:inline-block}
+a.link{display:block;text-decoration:none}
+.fxrow .sc{width:50px;margin:0;padding:10px 2px;text-align:center}
+.fxrow .dash{color:var(--muted)}
 #ptr{position:fixed;top:calc(env(safe-area-inset-top) + 64px);left:50%;transform:translate(-50%,0);z-index:30;background:var(--card2);
   border:1.5px solid var(--line);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600;color:var(--lime);opacity:0;pointer-events:none;transition:opacity .15s}
 .spin{padding:50px 0;text-align:center;color:var(--muted)}
@@ -149,11 +153,21 @@ summary::-webkit-details-marker{display:none}
 "use strict";
 const SUPABASE_URL = "https://wvxwpxlexhjkptdbrxae.supabase.co";
 const SUPABASE_KEY = "sb_publishable_rOrLK1lL_PYZljk3nilvcg_L7lDtaoL";
-const CLUB_LABEL = "Fareham & Running Costs";
+const CLUB_LABEL = "Fareham Knights";
 // Reminders. Paste the VAPID PUBLIC key here (the private key never goes in the app).
 const VAPID_PUBLIC_KEY = "BFdb9-qfau_TbA4ccZB4G2pzeaUfuf8dBYj3TsTHTtdWbtQwwaxkwLYTW0gO1ogeIUS5xm3i3IWB6urQIAsdvBY";
 // The slug of the reminders Edge Function, as shown in its Endpoint URL in Supabase.
 const NOTIFY_FN = "bright-responder";
+const APP_URL = "https://lms-fareham.github.io/lastman/";
+const ORGANISER_NAME = "Ant";
+const ORGANISER_FULL = "Ant James";
+const ORGANISER_WA = "447889907918";
+const gname = (g) => "Gameweek " + g.start_gameweek;
+const fxSort = (a, b) => {
+  const ta = a.kickoff ? new Date(a.kickoff).getTime() : Infinity, tb = b.kickoff ? new Date(b.kickoff).getTime() : Infinity;
+  if (ta !== tb) return ta < tb ? -1 : 1;
+  return String(S.teamName[a.home_team_id] || "").localeCompare(String(S.teamName[b.home_team_id] || ""));
+};
 // Paste your PayPal.Me link here, for example "https://paypal.me/yourname". Leave empty to hide the PayPal button.
 const PAYPAL_ME = "https://www.paypal.com/paypalme/antjames84";
 // Team badges: short code, background, text colour. Colours only, no club crests.
@@ -172,7 +186,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
 const S = {
   session: null, profile: null, tab: "week", authMode: "signin", loading: true, loadError: "",
   games: [], game: null, teams: [], teamName: {}, names: {}, entries: [], myEntries: [], picks: [],
-  gw: null, fixtures: [], avail: [], money: null, moneyBy: {}, winnersBy: {}, sel: null, busy: false
+  gw: null, fixtures: [], avail: [], money: null, moneyBy: {}, winnersBy: {}, sel: null, busy: false, phone: undefined, orgWa: ""
 };
 
 /* ---------- helpers ---------- */
@@ -225,6 +239,8 @@ async function loadData() {
   S.games = gm.data; S.game = gm.data[0] || null;
   S.teams = tm.data; S.teamName = Object.fromEntries(tm.data.map((t) => [t.id, t.name]));
   S.myEntries = me.data;
+  const [ph, ow] = await Promise.all([sb.rpc("get_my_phone"), sb.rpc("organiser_whatsapp")]);
+  S.phone = ph.error ? undefined : (ph.data || null); S.orgWa = ow.error ? "" : (ow.data || "");
   S.winnersBy = {};
   win.data.forEach((w) => { (S.winnersBy[w.game_id] = S.winnersBy[w.game_id] || []).push(w.player_id); });
 
@@ -238,9 +254,9 @@ async function loadData() {
       sb.from("fixtures").select("*").eq("gameweek", g.current_gameweek).order("kickoff", { nullsFirst: false })
     ]);
     for (const r of [en, pk, gw, fx]) if (r.error) throw r.error;
-    S.entries = en.data; S.picks = pk.data; S.gw = gw.data; S.fixtures = fx.data;
+    S.entries = en.data; S.picks = pk.data; S.gw = gw.data; S.fixtures = fx.data.slice().sort(fxSort);
     const mine = S.entries.find((e) => e.player_id === id);
-    if (mine && mine.paid && mine.status === "alive" && ["entries_open", "running"].includes(g.status)) {
+    if (mine && (mine.paid || g.status === "entries_open") && mine.status === "alive" && ["entries_open", "running"].includes(g.status)) {
       const av = await sb.rpc("my_available_teams", { p_game: g.id });
       if (av.error) throw av.error;
       S.avail = (av.data || []).slice().sort((x, y) => {
@@ -277,24 +293,40 @@ const passed = () => { const d = deadline(); return !!d && d.getTime() <= Date.n
 const myPickNow = () => S.game ? S.picks.find((p) => p.player_id === uid() && p.gameweek === S.game.current_gameweek) : null;
 const heldCarried = () => S.myEntries.find((e) => e.status === "held" && e.paid && !e.carried_to && (!S.game || e.game_id !== S.game.id));
 
+/* ---------- phone numbers ---------- */
+function normPhone(v) {
+  let x = String(v || "").replace(/[^0-9+]/g, "");
+  if (x.startsWith("+44")) x = "0" + x.slice(3); else if (x.startsWith("0044")) x = "0" + x.slice(4);
+  return /^07[0-9]{9}$/.test(x) ? x : null;
+}
+const waNum = (ph) => (ph ? "44" + String(ph).replace(/^0/, "") : "");
+const waLink = (ph, text) => "https://wa.me/" + waNum(ph) + "?text=" + encodeURIComponent(text);
+const fnameOf = (n) => String(n || "").trim().split(/\s+/)[0] || "there";
+
 /* ---------- views ---------- */
 function viewAuth() {
   const su = S.authMode === "signup";
+  const fwd = "https://wa.me/" + ORGANISER_WA + "?text=" + encodeURIComponent("Hi " + ORGANISER_NAME + ", I've forgotten my password for Fareham Knights Last Man Standing. Could you set me a new one, please? My name in the app is ");
   return `<div class="auth">
-    <div class="brand"><img src="icon-192.png" alt=""><h1>Knights Last Man Standing</h1>
-      <div class="muted small">Premier League. One pick a week. Raising money for Fareham Knights.</div></div>
+    <div class="brand"><img src="icon-192.png" alt=""><h1>Fareham Knights Last Man Standing</h1></div>
+    <div class="card"><p style="margin:0;font-weight:600">Premier League fixtures. One team per gameweek.</p>
+      <p class="muted small" style="margin:8px 0 0">The winning pot is split: 75% to the winner, and 25% to the Fareham Knights U10 football team.</p></div>
+    <h3 style="margin:18px 2px 8px">${su ? "New here? Create your account" : "Already signed up? Sign in"}</h3>
     <div id="authmsg"></div>
     <form id="${su ? "f-signup" : "f-signin"}" autocomplete="on" novalidate>
       ${su ? `<label for="dn">Display name (shown to other players)</label>
         <input id="dn" name="name" type="text" autocomplete="nickname" maxlength="40" required>` : ""}
       <label for="em">Email</label>
       <input id="em" name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="none" required>
+      ${su ? `<label for="ph">Mobile number</label>
+        <input id="ph" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07123 456789" required>
+        <p class="muted small" style="margin:-4px 0 10px">Only the organiser can see this. It is used to remind you on WhatsApp if you forget a pick. It is never shared.</p>` : ""}
       <label for="pw">Password${su ? " (at least 8 characters)" : ""}</label>
       <input id="pw" name="password" type="password" autocomplete="${su ? "new-password" : "current-password"}" required>
       <button class="btn" type="submit">${su ? "Create account" : "Sign in"}</button>
     </form>
     <button class="link" data-act="authmode">${su ? "I already have an account" : "New here? Create an account"}</button>
-    <p class="muted small center">Forgotten your password? Ask the organiser to set a new one for you.</p>
+    ${su ? "" : `<a class="link" href="${esc(fwd)}" target="_blank" rel="noopener">Forgotten your password? Message ${ORGANISER_FULL} on WhatsApp</a>`}
   </div>`;
 }
 
@@ -304,7 +336,7 @@ function badge(id, size) {
 }
 function canPick() {
   const e = myEntry(); const g = S.game;
-  return !!(g && e && e.paid && e.status === "alive" && ["entries_open", "running"].includes(g.status) && deadline() && !passed());
+  return !!(g && e && (e.paid || g.status === "entries_open") && e.status === "alive" && ["entries_open", "running"].includes(g.status) && deadline() && !passed());
 }
 function oppFor(teamId) {
   const f = S.fixtures.find((x) => x.status !== "postponed" && (x.home_team_id === teamId || x.away_team_id === teamId));
@@ -377,10 +409,12 @@ function leftCard() {
 }
 
 function payButton(fee) {
-  if (!PAYPAL_ME) return "";
   const base = PAYPAL_ME.replace(/\/+$/, "");
-  return `<a class="btn" style="margin-top:12px" href="${esc(base)}/${Number(fee)}GBP" target="_blank" rel="noopener">Pay ${gbp(fee)} with PayPal</a>
-    <p class="muted small" style="margin:8px 0 0">Add your display name as the note. You are marked as paid once the organiser has seen the payment.</p>`;
+  const paypal = PAYPAL_ME ? `<a class="btn" style="margin-top:12px" href="${esc(base)}/${Number(fee)}GBP" target="_blank" rel="noopener">Pay ${gbp(fee)} with PayPal</a>
+    <p class="muted small" style="margin:8px 0 0">Add your display name as the note. You are marked as paid once the organiser has seen the payment.</p>` : "";
+  const msg = "Hi " + ORGANISER_NAME + ", I'd like to join Fareham Knights Last Man Standing but I don't have PayPal. Could you send me the bank details to pay " + gbp(fee) + ", please? My name in the app is " + (S.profile ? S.profile.display_name : "") + ".";
+  const bank = S.orgWa ? `<a class="link" style="margin-top:6px" href="https://wa.me/${esc(S.orgWa)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Don't have PayPal? Ask for bank details on WhatsApp</a>` : "";
+  return paypal + bank;
 }
 
 function introHero() {
@@ -394,12 +428,16 @@ function introTiles() {
   return `<div class="bento"><div class="tile"><span>Winner's pot</span><b>${pot}</b><small>${g.winner_share_pct}% of all entries</small></div>
     <div class="tile"><span>Entry</span><b>${gbp(g.entry_fee)}</b><small>${g.previous_game_id ? gbp(g.renewal_fee) + " if you played the last game" : "One payment, one life"}</small></div></div>`;
 }
+function costNote() {
+  const g = S.game; const fee = Number(g.entry_fee), rn = Number(g.renewal_fee);
+  return `<div class="card"><h3>What it costs</h3><p class="muted small" style="margin:0">Entry is <b>${gbp(fee)}</b>. If nobody is left standing at the end of a round, the pot rolls over into a new game. Anyone who played can then re-enter for <b>${gbp(rn)}</b>, new players pay ${gbp(fee + rn)}, and the prize pot grows with every entry. ${g.winner_share_pct}% of the pot goes to the winner.</p></div>`;
+}
 function howCard() {
   const g = S.game;
   return `<div class="card"><h3>How it works</h3>
-    <div class="rp" style="align-items:flex-start"><span class="chip alive">1</span><div><b>Join and pay.</b><div class="muted small">Pay by PayPal. The organiser marks you as paid and you are in.</div></div></div>
+    <div class="rp" style="align-items:flex-start"><span class="chip alive">1</span><div><b>Join and pay.</b><div class="muted small">Join, choose your team straight away, then pay by PayPal before the first deadline. The organiser marks you as paid.</div></div></div>
     <div class="rp" style="align-items:flex-start"><span class="chip alive">2</span><div><b>Pick a team each week.</b><div class="muted small">Choose one team to win, before the first kick-off. Nobody sees your pick until the deadline.</div></div></div>
-    <div class="rp" style="align-items:flex-start"><span class="chip alive">3</span><div><b>Be the last one standing.</b><div class="muted small">The winner takes ${g.winner_share_pct}% of the pot. The rest supports Fareham Knights and the running of the game.</div></div></div></div>`;
+    <div class="rp" style="align-items:flex-start"><span class="chip alive">3</span><div><b>Be the last one standing.</b><div class="muted small">The winner takes ${g.winner_share_pct}% of the pot. The other 25% goes to the Fareham Knights U10 football team.</div></div></div></div>`;
 }
 function fixturesPreview(title) {
   const list = S.fixtures.filter((f) => f.status !== "postponed");
@@ -424,9 +462,11 @@ function viewWeek() {
   if (S.loadError) return `<div class="msg err">${esc(S.loadError)}</div>`;
   if (!g) return `<div class="card"><h2>No game yet</h2><p class="muted">The organiser has not opened a game. You will see it here as soon as one is open.</p></div>`;
   const e = myEntry(); const me = uid();
-  const head = `<div class="row" style="margin-bottom:8px"><h2 style="margin:0">${esc(g.name)}</h2>
+  const head = `<div class="row" style="margin-bottom:8px"><h2 style="margin:0">${esc(gname(g))}</h2>
     <span class="chip">${{ entries_open: "Entries open", running: "Running", finished: "Finished", rolled_over: "Rolled over" }[g.status]}</span></div>`;
   let body = "";
+  const phoneBanner = S.phone === null && !["finished", "rolled_over"].includes(g.status)
+    ? `<div class="msg ok">Add your mobile number in <button class="link" style="display:inline;width:auto;padding:0;color:inherit;text-decoration:underline" data-act="tab" data-id="profile">Profile</button> so the organiser can nudge you on WhatsApp if you forget a pick.</div>` : "";
 
   if (g.status === "finished") {
     const w = (S.winnersBy[g.id] || []).map((x) => esc(S.names[x] || "Player"));
@@ -442,14 +482,14 @@ function viewWeek() {
     const canJoin = g.status === "entries_open" && deadline() && !passed();
     body = introHero() + introTiles() + deadlineCard() +
       (canJoin ? `<button class="btn" data-act="join" ${S.busy ? "disabled" : ""}>Join \u00b7 starts gameweek ${g.start_gameweek}</button>
-        <p class="muted small center" style="margin:10px 0 14px">Joining takes one tap. You can choose your team once the organiser has received your payment.</p>`
+        <p class="muted small center" style="margin:10px 0 14px">Joining takes one tap. You can choose your team straight away. It counts once the organiser has marked you as paid, before the first deadline.</p>`
         : `<div class="card"><p class="muted" style="margin:0">Entries for this game have closed. Come back for the next one.</p></div>`) +
       (hc ? `<div class="msg ok">Your earlier payment is being held and will carry into the next game.</div>` : "") +
-      fixturesPreview("Gameweek " + g.current_gameweek + " fixtures") + howCard();
+      costNote() + fixturesPreview("Gameweek " + g.current_gameweek + " fixtures") + howCard();
   } else if (e.status === "held") {
     body = `<div class="card"><h3>Your entry is held</h3><p class="muted" style="margin:0">${e.paid ? "You paid, but this game started before it could include you. Your payment carries into the next game automatically." : "This game started before your payment was received. If you pay the organiser, it will carry into the next game."}</p></div>`;
   } else if (!e.paid) {
-    body = `<div class="card red"><h3>You have joined</h3><p style="margin:0">Please pay <b>${gbp(e.fee_due)}</b> to the organiser. Once you are marked as paid, you can choose your team here.</p>${payButton(e.fee_due)}</div>${deadlineCard()}${fixturesPreview("Gameweek " + g.current_gameweek + " fixtures")}`;
+    body = `<div class="card red"><h3>Payment due</h3><p style="margin:0">Please pay <b>${gbp(e.fee_due)}</b>. You can choose your team now, but it only counts once the organiser has marked you as paid, and that must happen before the first deadline.</p>${payButton(e.fee_due)}</div>${costNote()}${heroCard()}${deadlineCard()}${pickList()}${leftCard()}`;
   } else if (e.status === "out") {
     const mine = myPickNow();
     body = `<div class="card"><h3>You are out</h3><p style="margin:0">Out in gameweek ${e.out_gameweek}: ${esc(REASON[e.out_reason] || "")}. You can still follow the game on the Players tab.</p></div>${leftCard()}`;
@@ -459,7 +499,7 @@ function viewWeek() {
     const waiting = g.status === "entries_open" ? `<p class="muted small" style="margin:0 2px 14px">The game starts once the first deadline passes, as long as at least ${g.min_entrants} players have paid. You can make your pick now.</p>` : "";
     body = `${heroCard()}${deadlineCard()}${pickList()}${leftCard()}${waiting}`;
   }
-  return head + body;
+  return head + phoneBanner + body;
 }
 
 function viewPlayers() {
@@ -493,7 +533,7 @@ function viewPot() {
   const hist = S.games.map((x) => {
     const mm = S.moneyBy[x.id]; const w = (S.winnersBy[x.id] || []).map((id) => esc(S.names[id] || "Player")).join(", ");
     const st = { entries_open: "Entries open", running: "Running", finished: "Finished", rolled_over: "Rolled over" }[x.status];
-    return `<div class="stat"><span>${esc(x.name)}<br><span class="muted small">${st}${w ? " · " + w : ""}</span></span><b>${mm ? gbp(mm.total_pot) : ""}</b></div>`;
+    return `<div class="stat"><span>${esc(gname(x))}<br><span class="muted small">${st}${w ? " · " + w : ""}</span></span><b>${mm ? gbp(mm.total_pot) : ""}</b></div>`;
   }).join("");
   return `<h2>Pot</h2><div class="card red"><div class="muted small">Total prize pot</div><div class="big">${gbp(m.total_pot)}</div>
     <div class="muted small">${m.paid_entries} paid ${m.paid_entries === 1 ? "entry" : "entries"}${Number(g.pot_carried_in) > 0 ? " plus " + gbp(g.pot_carried_in) + " rolled over" : ""}</div></div>
@@ -513,9 +553,10 @@ function viewRules() {
     <h3>Deadline</h3><ul>
       <li>The deadline is the first kick-off of the gameweek. If there is a Friday match, your pick must be in before that Friday kick-off.</li>
       <li>All times are UK time.</li>
-      <li>Nobody can see anyone else's pick until the deadline has passed.</li></ul>
+      <li>Nobody can see anyone else's pick until the deadline has passed.</li>
+      <li>To avoid creating another WhatsApp group, it is on you to log into the app regularly and make sure your pick is in before the first game of the gameweek kicks off.</li></ul>
     <h3>Using each team once</h3><ul>
-      <li>You cannot pick the same team twice. Teams you have used disappear from your list.</li>
+      <li>You cannot pick the same team twice. Teams you have used disappear from your list in the next round.</li>
       <li>Once you have used all 20 teams, your list resets and you can start again.</li></ul>
     <h3>Postponed matches</h3><ul>
       <li>If your team's match is postponed, your pick is void: you stay in and that team goes back on your list.</li>
@@ -525,27 +566,34 @@ function viewRules() {
       <li>If more than one player is still in after gameweek 38, they share the winner's pot.</li>
       <li>If everyone left is knocked out in the same gameweek, the pot rolls over into a new game. Anyone who played the rolled over game, whether they were in or out, can re-enter for £5. New players pay the total that existing players have paid in so far, so it is always fair: £15 after one rollover, £20 after two, and so on.</li></ul>
     <h3>Starting a game</h3><ul>
-      <li>A game needs at least 10 paid players. If fewer have paid by the first deadline, the start moves to the next gameweek.</li>
+      <li>A game needs at least 2 paid players. If fewer have paid by the first deadline, the start moves to the next gameweek.</li>
       <li>Entries close at the first deadline of the game. If you have not paid by then your entry is held, and once you have paid it carries into the next game.</li>
-      <li>You can only play once the organiser has marked you as paid.</li></ul>
+      <li>You can join and choose your team straight away. Your pick only counts if the organiser has marked you as paid before the first deadline. If you have not paid by then, your entry is held and your pick is removed.</li></ul>
     <h3>The money</h3><ul>
       <li>Entry for a first game is £10. 75% of the pot goes to the winner.</li>
-      <li>The rest, shown as ${CLUB_LABEL}, goes towards Fareham Knights and the running of the game.</li>
+      <li>The other 25% goes to the Fareham Knights U10 football team. Nothing is taken for running the game.</li>
       <li>The split for the current game is always shown on the Pot tab.</li></ul>
-    <h3>Reminders (optional)</h3><ul>
-      <li>If you are still in and have not picked, you can get a reminder 24 hours and 3 hours before the deadline. None are sent between 9pm and 8am.</li>
-      <li>On iPhone, open the page in Safari, tap Share, then Add to Home Screen, and open the app from its icon. Then go to Profile and turn on reminders.</li>
-      <li>On Android, allow notifications when asked. Adding the app to your Home Screen helps it work reliably.</li>
+    <h3>Reminders (optional)</h3>
+    <p>If you are still in the game and haven't made your pick, you can receive reminders 24 hours and 3 hours before the deadline. No reminders are sent between 9pm and 8am.</p>
+    <p><b>To enable reminders on iPhone (iOS 26/27):</b></p>
+    <ol><li>Open the game in Safari.</li><li>Tap the three-line menu (=) in the address bar.</li><li>Tap the Share icon.</li><li>Select Add to Home Screen, then tap Add.</li><li>Open the game using the new Home Screen icon.</li><li>Go to Profile and enable reminders.</li><li>Allow notifications when prompted.</li></ol>
+    <p><b>To enable reminders on Android:</b></p>
+    <ol><li>Open the game in Chrome.</li><li>Tap the three-dot menu (\u22ee).</li><li>Select Install app or Install and create shortcut, if offered.</li><li>If asked to choose, select Install, not Create shortcut.</li><li>Open the game using the new Home Screen icon.</li><li>Go to Profile and enable reminders.</li><li>Allow notifications when prompted.</li></ol>
+    <p>Installing the game on your Home Screen helps notifications work reliably on both platforms.</p>
+    <ul><li>If you have not added the app to your Home Screen, the organiser may send you a reminder on WhatsApp using the mobile number you gave when you signed up. Only the organiser can see it, and you can change it in Profile.</li>
       <li>Reminders are a courtesy. Always check the deadline yourself.</li></ul>
-    <h3>Forgotten password?</h3><ul><li>Ask the organiser to set a new one for you. You can change it yourself any time from Profile.</li></ul>
+    <h3>Forgotten password?</h3><ul><li>On the sign in screen, tap the link to message Ant James on WhatsApp and he will set a new one for you. You can change it yourself any time from Profile.</li></ul>
   </div>`;
 }
 
 function viewProfile() {
   const email = S.session?.user?.email || "";
-  return `<h2>Profile</h2><div class="card"><div class="stat"><span class="muted">Name</span><b>${esc(S.profile?.display_name || "")}</b></div>
+  return `${S.profile?.is_admin ? `<button class="btn" data-act="admin" style="margin:4px 0 16px">Admin tools</button>` : ""}<h2>Profile</h2><div class="card"><div class="stat"><span class="muted">Name</span><b>${esc(S.profile?.display_name || "")}</b></div>
     <div class="stat"><span class="muted">Email</span><b>${esc(email)}</b></div></div>
     ${pushCard()}
+    <div class="card"><h3>Mobile number</h3><p class="muted small">Only the organiser can see this. It is used to remind you on WhatsApp if you forget a pick.</p><div id="phmsg"></div>
+    <form id="f-phone" novalidate><input type="tel" name="phone" inputmode="tel" autocomplete="tel" placeholder="07123 456789" value="${esc(S.phone || "")}" required>
+      <button class="btn" type="submit">Save number</button></form></div>
     <div class="card"><h3>Change password</h3><div id="pwmsg"></div>
     <form id="f-pw" autocomplete="on" novalidate>
       <input type="email" name="username" autocomplete="username" value="${esc(email)}" hidden>
@@ -554,9 +602,8 @@ function viewProfile() {
       <label for="np2">Repeat new password</label>
       <input id="np2" name="password2" type="password" autocomplete="new-password" required>
       <button class="btn" type="submit">Change password</button></form></div>
-    ${S.profile?.is_admin ? `<button class="btn" data-act="admin" style="margin-bottom:14px">Admin tools</button>` : ""}
     <button class="btn ghost" data-act="signout">Sign out</button>
-    <p class="muted small center" style="margin-top:14px">Knights Last Man Standing · v2</p>`;
+    <p class="muted small center" style="margin-top:14px">Fareham Knights Last Man Standing · v2</p>`;
 }
 
 /* ---------- reminders (push) ---------- */
@@ -632,7 +679,7 @@ function pushCard() {
 }
 
 /* ---------- admin ---------- */
-const ADM = { sec: "players", players: [], gws: [], gw: null, fx: [], edit: null, log: [], nlog: [] };
+const ADM = { sec: "now", players: [], gws: [], gw: null, fx: [], edit: null, log: [], nlog: [], picks: [], contacts: {} };
 const STATUS_LABEL = { entries_open: "Entries open", running: "Running", finished: "Finished", rolled_over: "Rolled over" };
 
 function ukOffsetMs(ts) {
@@ -656,7 +703,7 @@ function ukInput(iso) {
 
 async function admLoadFixtures() {
   const r = await sb.from("fixtures").select("*").eq("gameweek", ADM.gw).order("kickoff", { nullsFirst: false });
-  if (r.error) throw r.error; ADM.fx = r.data;
+  if (r.error) throw r.error; ADM.fx = r.data.slice().sort(fxSort);
 }
 async function admLoad() {
   const r = await Promise.all([
@@ -667,6 +714,8 @@ async function admLoad() {
   for (const x of r) if (x.error) throw x.error;
   ADM.players = r[0].data || []; ADM.gws = r[1].data || []; ADM.log = r[2].data || [];
   const nl = await sb.rpc("admin_notification_log"); ADM.nlog = nl.error ? [] : (nl.data || []);
+  const pk = await sb.rpc("admin_pick_status"); ADM.picks = pk.error ? [] : (pk.data || []);
+  const ct = await sb.rpc("admin_contacts"); ADM.contacts = ct.error ? {} : Object.fromEntries((ct.data || []).map((c) => [c.player_id, c.phone]));
   if (ADM.gw == null) ADM.gw = S.game ? S.game.current_gameweek : 16;
   await admLoadFixtures();
 }
@@ -683,50 +732,121 @@ async function admRun(fn, okMsg) {
 function admPlayers() {
   const g = S.game; const ps = ADM.players;
   const paid = ps.filter((p) => p.entry_id && p.paid && p.entry_status !== "held").length;
-  const rows = ps.map((p) => {
+  const awaiting = ps.filter((p) => p.entry_id && !p.paid && p.entry_status !== "held").length;
+  const order = (p) => (p.entry_id && !p.paid && p.entry_status !== "held" ? 0 : p.entry_id ? 1 : 2);
+  const rows = ps.slice().sort((a, b) => order(a) - order(b)).map((p) => {
     const canToggle = p.entry_id && ((g && g.status === "entries_open") || p.entry_status === "held");
     const right = !p.entry_id ? `<span class="muted small">Not joined</span>`
       : canToggle ? `<button class="sbtn ${p.paid ? "on" : ""}" data-act="admpaid" data-id="${p.entry_id}" data-paid="${p.paid ? 1 : 0}">${p.paid ? "Paid" : "Mark paid"}</button>`
       : `<span class="chip ${p.paid ? "alive" : ""}">${p.paid ? "Paid" : "Unpaid"}</span>`;
-    const sub = [p.email, p.entry_id ? gbp(p.fee_due) + " " + p.entry_type : "", p.held_paid && !p.entry_id ? "Paid earlier, carries into the next game" : ""].filter(Boolean).join(" · ");
-    return `<div class="rp"><div style="min-width:0"><b>${esc(p.display_name)}</b>${p.entry_status ? ` <span class="chip ${p.entry_status}">${esc(p.entry_status)}</span>` : ""}
+    const sub = [p.email, ADM.contacts[p.player_id] || "no mobile number", p.entry_id ? gbp(p.fee_due) + " " + p.entry_type : "", p.held_paid && !p.entry_id ? "Paid earlier, carries into the next game" : ""].filter(Boolean).join(" · ");
+    const unpaid = p.entry_id && !p.paid && p.entry_status !== "held";
+    return `<div class="rp"${unpaid ? ` style="border-left:3px solid var(--coral);padding-left:10px"` : ""}><div style="min-width:0"><b>${esc(p.display_name)}</b>${unpaid ? ` <span class="chip" style="border-color:var(--coral);color:var(--coral)">Awaiting payment</span>` : p.entry_status ? ` <span class="chip ${p.entry_status}">${esc(p.entry_status)}</span>` : ""}
       <div class="muted small" style="overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div>
       ${p.player_id !== uid() ? `<button class="link" style="text-align:left;padding:4px 0 0;font-size:13px" data-act="admreset" data-id="${esc(p.player_id)}" data-name="${esc(p.display_name)}">Reset password</button>` : ""}</div><div style="margin-left:auto">${right}</div></div>`;
   }).join("");
-  return `<div class="card"><div class="row"><b>${paid} paid</b><span class="muted small">${g ? "minimum " + g.min_entrants + " to start" : "no game yet"}</span></div></div>
+  return `<div class="card"><div class="row"><b>${paid} paid</b><b style="color:${awaiting ? "var(--coral)" : "var(--muted)"}">${awaiting} awaiting payment</b></div><div class="muted small" style="margin-top:4px">${g ? "Minimum " + g.min_entrants + " paid players to start. Unpaid players are listed first." : "No game yet."}</div></div>
     <div class="card" style="padding:4px 16px">${rows || `<p class="muted" style="padding:12px 0;margin:0">No players yet.</p>`}</div>
-    <p class="muted small">Players join themselves in the app. You mark them as paid once you have seen their PayPal payment.</p>`;
+    <p class="muted small">Players join themselves in the app. You mark them as paid once you have seen their payment.</p>`;
 }
 
-function admGame() {
-  const g = S.game; let h = "";
-  const paid = ADM.players.filter((p) => p.entry_id && p.paid && p.entry_status !== "held").length;
-  if (g) {
-    h += `<div class="card"><h3>${esc(g.name)}</h3>
-      <div class="stat"><span class="muted">Status</span><b>${STATUS_LABEL[g.status]}</b></div>
-      <div class="stat"><span class="muted">Starts in gameweek</span><b>${g.start_gameweek}</b></div>
-      <div class="stat"><span class="muted">Current gameweek</span><b>${g.current_gameweek}</b></div>
-      <div class="stat"><span class="muted">Paid entries</span><b>${paid} (minimum ${g.min_entrants})</b></div>
-      <div class="stat"><span class="muted">New player fee</span><b>${gbp(g.entry_fee)}</b></div>
-      <div class="stat"><span class="muted">Deadline</span><b>${S.gw && S.gw.deadline ? esc(when(S.gw.deadline)) : "Not set"}</b></div></div>`;
+function admAwaiting() {
+  const w = ADM.players.filter((p) => p.entry_id && !p.paid && p.entry_status !== "held");
+  if (!w.length) return `<div class="card"><h3>Payments</h3><p class="muted small" style="margin:0">Everyone who has joined has paid.</p></div>`;
+  return `<div class="card"><h3>Waiting for payment (${w.length})</h3>${w.map((p) => `<div class="rp"><div><b>${esc(p.display_name)}</b><div class="muted small">${gbp(p.fee_due)} ${esc(p.entry_type)}</div></div>
+    <button class="sbtn" style="margin-left:auto" data-act="admpaid" data-id="${p.entry_id}" data-paid="0">Mark paid</button></div>`).join("")}</div>`;
+}
+
+function admPickBlock() {
+  const g = S.game; const rows = ADM.picks || [];
+  if (!rows.length) return `<div class="card"><h3>Picks</h3><p class="muted small" style="margin:0">No paid players yet.</p></div>`;
+  const nameOf = (id) => (ADM.players.find((p) => p.player_id === id) || {}).display_name || "Player";
+  const unpaidTag = (id) => { const q = ADM.players.find((p) => p.player_id === id); return q && q.entry_id && !q.paid ? " (unpaid)" : ""; };
+  const todo = rows.filter((r) => !r.has_picked), done = rows.filter((r) => r.has_picked);
+  const dl = S.gw && S.gw.deadline ? when(S.gw.deadline) : "";
+  const me = fnameOf(S.profile && S.profile.display_name);
+  const list = todo.map((r) => {
+    const ph = ADM.contacts[r.player_id]; const nm = nameOf(r.player_id);
+    const msg = "Hi " + fnameOf(nm) + ", it's " + me + " from Fareham Knights Last Man Standing. You haven't made your gameweek " + g.current_gameweek + " pick yet" + (dl ? " and picks close " + dl : "") + ". Please get it in here: " + APP_URL;
+    return `<div class="rp"><div style="min-width:0"><b>${esc(nm)}</b>${esc(unpaidTag(r.player_id))}<div class="muted small">${ph ? esc(ph) : "No mobile number saved"}</div></div>
+      <div style="margin-left:auto">${ph ? `<a class="sbtn on" href="${esc(waLink(ph, msg))}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</div></div>`;
+  }).join("");
+  const pct = Math.round((done.length / rows.length) * 100);
+  return `<div class="card"><div class="row"><h3 style="margin:0">Picks for gameweek ${g.current_gameweek}</h3><b class="mono">${done.length}/${rows.length}</b></div>
+    <div style="height:8px;border-radius:999px;background:var(--card2);margin:10px 0 12px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--lime)"></div></div>
+    ${todo.length ? `<div class="eyebrow muted">Still to pick (${todo.length})</div>${list}` : `<p style="margin:0">Everyone is locked in.</p>`}
+    ${done.length ? `<div class="eyebrow muted" style="margin-top:12px">Locked in (${done.length})</div><div class="chips">${done.map((r) => `<span class="pchip">${esc(nameOf(r.player_id) + unpaidTag(r.player_id))}</span>`).join("")}</div>` : ""}
+    <p class="muted small" style="margin:10px 0 0">This shows who has picked, never which team, so picks stay hidden until the deadline.</p></div>`;
+}
+
+function admResults() {
+  const rows = S.fixtures.map((f) => {
+    const label = `${esc(S.teamName[f.home_team_id])} v ${esc(S.teamName[f.away_team_id])}`;
+    if (f.status === "played") return `<div class="rp"><div style="flex:1;min-width:0"><b>${label}</b></div><span class="mono">${f.home_goals} - ${f.away_goals}</span><button class="sbtn" data-act="admgoedit" data-id="${f.id}">Edit</button></div>`;
+    if (f.status === "postponed") return `<div class="rp"><div style="flex:1;min-width:0"><b>${label}</b></div><span class="chip">Postponed</span><button class="sbtn" data-act="admgoedit" data-id="${f.id}">Edit</button></div>`;
+    return `<div class="rp fxrow" data-fid="${f.id}" data-ko="${esc(f.kickoff || "")}"><div style="flex:1;min-width:0"><b>${label}</b><div class="muted small">${esc(when(f.kickoff))}</div></div>
+      <input class="sc" name="hg" type="number" inputmode="numeric" pattern="[0-9]*" min="0" aria-label="Home goals"><span class="dash">-</span>
+      <input class="sc" name="ag" type="number" inputmode="numeric" pattern="[0-9]*" min="0" aria-label="Away goals">
+      <button class="sbtn" data-act="admpp" data-id="${f.id}" data-ko="${esc(f.kickoff || "")}">PP</button></div>`;
+  }).join("");
+  return `<div class="card"><h3>Results, gameweek ${S.game.current_gameweek}</h3>
+    <p class="muted small">Type the home score and it jumps to the away score, then to the next match. PP marks a match postponed. Then tap Save results.</p>
+    <div id="resbox" data-scgroup>${rows || `<p class="muted">No fixtures for this gameweek.</p>`}</div>
+    <button class="btn" style="margin-top:12px" data-act="admsaveres">Save results</button></div>`;
+}
+
+function admSettle(scheduled) {
+  return `<div class="card"><p class="muted small">Settling marks every pick, puts players out and moves the game on. It cannot be undone.</p>
+    <button class="btn" data-act="admsettle" ${scheduled ? "disabled" : ""}>Settle gameweek ${S.game.current_gameweek}</button>
+    ${scheduled ? `<p class="muted small" style="margin:8px 0 0">Available once every match has a score or is marked postponed.</p>` : ""}</div>`;
+}
+
+function admCreate() {
+  const opts = ADM.gws.map((x) => `<option value="${x.number}">Gameweek ${x.number} · first deadline ${esc(when(x.deadline))}</option>`).join("");
+  return `<div class="card"><h3>Create ${S.game ? "the next" : "the first"} game</h3>${ADM.gws.length ? `<form id="f-create"><label>First gameweek</label><select name="start">${opts}</select>
+    <button class="btn" type="submit">Create game</button></form>
+    <p class="muted small" style="margin:10px 0 0">The game is named after its first gameweek. If the last game rolled over, its pot and the higher new player fee carry over automatically.</p>` : `<p class="muted" style="margin:0">No gameweek has a future deadline yet. Set kick-off times on the Fixtures tab first.</p>`}</div>`;
+}
+
+function admEnded() {
+  const g = S.game;
+  if (!g) return `<div class="card red"><div class="hname" style="font-size:26px">No game yet</div><div class="hsub">Create the first game below.</div></div>`;
+  const m = S.moneyBy[g.id];
+  if (g.status === "finished") {
+    const w = (S.winnersBy[g.id] || []).map((id) => esc(S.names[id] || "Player")).join(", ");
+    return `<div class="card red"><div class="eyebrow">${esc(gname(g))}</div><div class="hname" style="font-size:26px">Finished</div><div class="hsub">Winner: ${w || "none"}${m ? ". Winner's pot " + gbp(m.winner_pot) + "." : ""}</div></div>`;
   }
-  if (g && g.status === "entries_open") {
-    if (!S.gw || !S.gw.deadline || !passed()) h += `<div class="card"><p class="muted" style="margin:0">Entries stay open until the first deadline. After it passes you can start the game, or delay it if fewer than ${g.min_entrants} have paid.</p></div>`;
-    else if (paid >= g.min_entrants) h += `<div class="card"><p>The first deadline has passed and ${paid} players have paid. Starting the game marks anyone unpaid as held.</p><button class="btn" data-act="admstart">Start game</button></div>`;
-    else h += `<div class="card"><p>Only ${paid} players have paid, and ${g.min_entrants} are needed. Delaying moves the game to gameweek ${g.start_gameweek + 1} and clears any picks made for this one.</p><button class="btn" data-act="admdelay">Delay start by one gameweek</button></div>`;
-  } else if (g && g.status === "running") {
-    const open = S.fixtures.filter((f) => f.status === "scheduled").length;
-    if (!S.gw || !S.gw.deadline || !passed()) h += `<div class="card"><p class="muted" style="margin:0">Gameweek ${g.current_gameweek} is open for picks. You can settle it once the deadline has passed and every match has a result or is marked postponed.</p></div>`;
-    else if (open) h += `<div class="card"><p>${open} match${open === 1 ? "" : "es"} in gameweek ${g.current_gameweek} still need a result. Add them on the Fixtures tab first.</p><button class="btn" disabled>Settle gameweek ${g.current_gameweek}</button></div>`;
-    else h += `<div class="card"><p>Every match in gameweek ${g.current_gameweek} has a result or is postponed. Settling marks the picks, puts players out, and moves the game on. It cannot be undone.</p><button class="btn" data-act="admsettle">Settle gameweek ${g.current_gameweek}</button></div>`;
+  return `<div class="card red"><div class="eyebrow">${esc(gname(g))}</div><div class="hname" style="font-size:26px">Rolled over</div>
+    <div class="hsub">Nobody survived. ${m ? gbp(m.total_pot) : "The pot"} carries into the next game. New players will pay ${gbp(Number(g.entry_fee) + Number(g.renewal_fee))}, and anyone who played ${gbp(g.renewal_fee)}.</div></div>`;
+}
+
+// The one place the admin works from: it shows whatever the game needs next.
+function admNow() {
+  const g = S.game;
+  if (!g || g.status === "finished" || g.status === "rolled_over") return admEnded() + admCreate();
+  const paidN = ADM.players.filter((p) => p.entry_id && p.paid && p.entry_status !== "held").length;
+  const dl = S.gw && S.gw.deadline; const pass = passed();
+  const scheduled = S.fixtures.filter((f) => f.status === "scheduled").length;
+  let title, sub, body = "";
+  if (g.status === "entries_open" && !pass) {
+    title = "Entries open";
+    sub = dl ? paidN + " paid, " + ADM.players.filter((p) => p.entry_id && !p.paid && p.entry_status !== "held").length + " awaiting payment, " + g.min_entrants + " needed to start. First deadline " + when(dl) + "." : "Kick-off times are not set yet. Add them on the Fixtures tab.";
+    body = admAwaiting() + admPickBlock();
+  } else if (g.status === "entries_open") {
+    const ok = paidN >= g.min_entrants;
+    title = ok ? "Ready to start" : "Not enough players"; sub = paidN + " paid, " + g.min_entrants + " needed.";
+    body = ok
+      ? `<div class="card"><p>The first deadline has passed. Starting the game holds anyone who has not paid.</p><button class="btn" data-act="admstart">Start game</button></div>`
+      : `<div class="card"><p>Delaying moves the game to gameweek ${g.start_gameweek + 1} and clears any picks made for this one. Players who pay in the meantime are included.</p><button class="btn" data-act="admdelay">Delay start by one gameweek</button></div>`;
+  } else if (!pass) {
+    title = "Picks open"; sub = "Gameweek " + g.current_gameweek + " closes " + (dl ? when(dl) : "once kick-off times are set") + ".";
+    body = admPickBlock();
   } else {
-    const opts = ADM.gws.map((x) => `<option value="${x.number}">Gameweek ${x.number} · first deadline ${esc(when(x.deadline))}</option>`).join("");
-    h += `<div class="card"><h3>Create a game</h3>${ADM.gws.length ? `<form id="f-create"><label>Name</label><input type="text" name="name" value="Game ${S.games.length + 1}" maxlength="40" required>
-      <label>First gameweek</label><select name="start">${opts}</select>
-      <button class="btn" type="submit">Create game</button></form>
-      <p class="muted small" style="margin:10px 0 0">If the last game rolled over, its pot and the higher new player fee carry over automatically.</p>` : `<p class="muted" style="margin:0">No gameweek has a future deadline yet. Set kick-off times on the Fixtures tab first.</p>`}</div>`;
+    title = scheduled ? "Enter results" : "Ready to settle";
+    sub = scheduled ? scheduled + " match" + (scheduled === 1 ? "" : "es") + " still need a score." : "Every match has a result. Settle to move the game on.";
+    body = admResults() + admSettle(scheduled);
   }
-  return h;
+  return `<div class="card red"><div class="eyebrow">${esc(gname(g))}${g.current_gameweek !== g.start_gameweek ? " · now on gameweek " + g.current_gameweek : ""}</div><div class="hname" style="font-size:26px">${esc(title)}</div><div class="hsub">${esc(sub)}</div></div>${body}`;
 }
 
 function admFixtures() {
@@ -735,18 +855,18 @@ function admFixtures() {
     const label = `${esc(S.teamName[f.home_team_id])} v ${esc(S.teamName[f.away_team_id])}`;
     if (ADM.edit === f.id) {
       const o = (v, t) => `<option value="${v}" ${f.status === v ? "selected" : ""}>${t}</option>`;
-      return `<form id="f-fx" class="card" data-id="${f.id}"><b>${label}</b>
+      return `<form id="f-fx" class="card" data-id="${f.id}" data-scgroup><b>${label}</b>
         <label style="margin-top:10px">Kick-off, UK time (leave empty if to be confirmed)</label><input type="datetime-local" name="ko" value="${ukInput(f.kickoff)}">
-        <label>Status</label><select name="status">${o("scheduled", "Scheduled")}${o("played", "Played")}${o("postponed", "Postponed")}</select>
-        <div class="two"><div><label>Home goals</label><input type="number" name="hg" min="0" value="${f.home_goals ?? ""}"></div>
-        <div><label>Away goals</label><input type="number" name="ag" min="0" value="${f.away_goals ?? ""}"></div></div>
-        <p class="muted small">Scores only count when the status is Played. A postponed match never counts for the game, even if it is replayed.</p>
+        <label>Status</label><select name="status" data-chg="fxstatus">${o("scheduled", "Scheduled")}${o("played", "Played")}${o("postponed", "Postponed")}</select>
+        <div class="two scorebox"><div><label>Home goals</label><input class="sc" type="number" name="hg" min="0" inputmode="numeric" value="${f.home_goals ?? ""}"></div>
+        <div><label>Away goals</label><input class="sc" type="number" name="ag" min="0" inputmode="numeric" value="${f.away_goals ?? ""}"></div></div>
+        <p class="muted small">A postponed match never counts for the game, even if it is replayed.</p>
         <button class="btn" type="submit">Save</button><button class="link" type="button" data-act="admcancel">Cancel</button></form>`;
     }
     const st = f.status === "played" ? f.home_goals + " - " + f.away_goals : f.status === "postponed" ? "Postponed" : f.kickoff ? esc(when(f.kickoff)) : "Time to be confirmed";
     return `<button class="team" data-act="admedit" data-id="${f.id}"><div><b>${label}</b><span>${st}</span></div></button>`;
   }).join("");
-  return `${sel}<p class="muted small" style="margin:-4px 2px 12px">${ADM.fx.length} fixtures. Tap one to edit it. The deadline follows the earliest live kick-off by itself, and freezes once it has passed.</p>${rows || `<p class="muted">No fixtures for this gameweek.</p>`}
+  return `${sel}<p class="muted small" style="margin:-4px 2px 12px">${ADM.fx.length} fixtures. Tap one to change its kick-off or status. The deadline follows the earliest live kick-off by itself, and freezes once it has passed.</p>${rows || `<p class="muted">No fixtures for this gameweek.</p>`}
     <div class="card"><details><summary><h3 style="margin:0">Import fixtures</h3><span class="muted small">Show</span></summary>
     <form id="f-import"><p class="muted small">Paste the list in the same format as before. Fixtures already there are skipped.</p><textarea name="text" placeholder="14 Saturday 19 December 2026 12:30 Arsenal Brentford"></textarea><button class="btn" type="submit">Import</button></form></details></div>`;
 }
@@ -759,7 +879,7 @@ function admMore() {
     <div class="card"><h3>Reminders</h3><p class="muted small">Send a test to your own phone (turn reminders on in Profile first), or preview who would be reminded right now without sending anything.</p>
     <button class="btn" data-act="admtest" style="margin-bottom:12px">Send me a test</button><button class="btn ghost" data-act="admpreview">Preview next reminder</button>
     ${ADM.nlog.length ? `<div style="margin-top:12px">${ADM.nlog.map((n) => `<div class="stat"><span>${esc(n.kind.replace("reminder_", "Reminder ").replace("_", " "))} \u00b7 GW${n.gameweek}</span><span class="muted small">${esc(when(n.created_at))}</span></div>`).join("")}</div>` : `<p class="muted small" style="margin:12px 0 0">No reminders sent yet.</p>`}</div>
-    <div class="card"><h3>Recent admin actions</h3>${log || `<p class="muted small" style="margin:0">Nothing yet.</p>`}</div>`;
+    <div class="card"><h3>Recent admin actions</h3>${log || `<p class="muted small" style="margin:0">Nothing yet.</p>`}${log ? `<button class="link" style="text-align:left;padding:10px 0 0" data-act="admclearlog">Clear this log</button>` : ""}</div>`;
 }
 
 async function loadXLSX() {
@@ -778,7 +898,7 @@ async function exportXlsx() {
     const r = await sb.rpc("admin_export"); if (r.error) throw r.error;
     const d = r.data; const X = await loadXLSX();
     const pn = Object.fromEntries(d.profiles.map((p) => [p.id, p.display_name]));
-    const gn = Object.fromEntries(d.games.map((g) => [g.id, g.name]));
+    const gn = Object.fromEntries(d.games.map((g) => [g.id, gname(g)]));
     const tn = (id) => S.teamName[id] || id;
     const uk = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
     const dt = (iso) => (iso ? uk.format(new Date(iso)).replace(",", "") : "");
@@ -789,9 +909,9 @@ async function exportXlsx() {
     };
     const yn = (b) => (b ? "Yes" : "No");
     const games = d.games.map((g) => { const m = S.moneyBy[g.id] || {}; return {
-      "Game": g.name, "Status": STATUS_LABEL[g.status] || g.status, "Start gameweek": g.start_gameweek, "Current gameweek": g.current_gameweek,
+      "Game": gname(g), "Status": STATUS_LABEL[g.status] || g.status, "Start gameweek": g.start_gameweek, "Current gameweek": g.current_gameweek,
       "New player fee": Number(g.entry_fee), "Renewal fee": Number(g.renewal_fee), "Rolled in": Number(g.pot_carried_in),
-      "Total pot": Number(m.total_pot ?? 0), "Winner's pot": Number(m.winner_pot ?? 0), "Fareham & Running Costs": Number(m.club_pot ?? 0) }; });
+      "Total pot": Number(m.total_pot ?? 0), "Winner's pot": Number(m.winner_pot ?? 0), [CLUB_LABEL]: Number(m.club_pot ?? 0) }; });
     const entries = d.entries.map((e) => ({
       "Game": gn[e.game_id], "Player": pn[e.player_id], "Type": e.entry_type, "Fee due": Number(e.fee_due), "Paid": yn(e.paid),
       "Status": e.status, "Out in gameweek": e.out_gameweek ?? "", "Out because": e.out_reason ?? "", "Paid at": dt(e.paid_at) }));
@@ -803,7 +923,7 @@ async function exportXlsx() {
     const audit = d.audit_log.slice().reverse().map((a) => ({ "When (UK)": dt(a.at), "Action": a.action.replace(/_/g, " "), "Detail": JSON.stringify(a.detail || {}) }));
     const wb = X.utils.book_new();
     const add = (name, rows, headers) => X.utils.book_append_sheet(wb, sheet(rows, headers), name);
-    add("Games", games, ["Game", "Status", "Start gameweek", "Current gameweek", "New player fee", "Renewal fee", "Rolled in", "Total pot", "Winner's pot", "Fareham & Running Costs"]);
+    add("Games", games, ["Game", "Status", "Start gameweek", "Current gameweek", "New player fee", "Renewal fee", "Rolled in", "Total pot", "Winner's pot", CLUB_LABEL]);
     add("Entries", entries, ["Game", "Player", "Type", "Fee due", "Paid", "Status", "Out in gameweek", "Out because", "Paid at"]);
     add("Picks", picks, ["Game", "Gameweek", "Player", "Team", "Result", "Cycle"]);
     add("Fixtures", fixtures, ["Gameweek", "Kick-off (UK)", "Home", "Away", "Status", "Score"]);
@@ -815,9 +935,9 @@ async function exportXlsx() {
 
 function viewAdmin() {
   if (!S.profile || !S.profile.is_admin) return `<div class="card"><p style="margin:0">Admins only.</p></div>`;
-  const secs = [["players", "Players"], ["game", "Game"], ["fixtures", "Fixtures"], ["more", "More"]];
+  const secs = [["now", "Now"], ["players", "Players"], ["fixtures", "Fixtures"], ["more", "More"]];
   const seg = `<div class="seg">${secs.map(([k, l]) => `<button data-act="admsec" data-id="${k}" class="${ADM.sec === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
-  const body = { players: admPlayers, game: admGame, fixtures: admFixtures, more: admMore }[ADM.sec]();
+  const body = { now: admNow, players: admPlayers, fixtures: admFixtures, more: admMore }[ADM.sec]();
   return `<button class="link" data-act="tab" data-id="profile" style="text-align:left;padding:0 0 8px">&larr; Profile</button><h2>Admin</h2>${seg}${body}`;
 }
 
@@ -829,7 +949,7 @@ function render() {
   const views = { week: viewWeek, players: viewPlayers, pot: viewPot, rules: viewRules, profile: viewProfile, admin: viewAdmin };
   const body = S.loading ? `<div class="spin">Loading...</div>` : views[S.tab]();
   const bar = S.loading ? "" : saveBar();
-  $app.innerHTML = `<header class="top"><div class="logo">LMS</div><h1>Knights Last Man Standing</h1><button data-act="refresh" aria-label="Refresh">Refresh</button></header>
+  $app.innerHTML = `<header class="top"><div class="logo">LMS</div><h1>Fareham Knights<br>Last Man Standing</h1><button data-act="refresh" aria-label="Refresh">Refresh</button></header>
     <main class="${bar ? "withbar" : ""}">${body}</main>${bar}
     <nav class="tabs"><div class="in">${TABS.map(([k, l]) => `<button data-act="tab" data-id="${k}" class="${S.tab === k || (k === "profile" && S.tab === "admin") ? "on" : ""}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg>${l}</button>`).join("")}</div></nav>`;
   startCountdown();
@@ -887,7 +1007,7 @@ document.addEventListener("click", async (ev) => {
   else if (a === "join") joinGame();
   else if (a === "refresh") { toast("Refreshing..."); await refresh(); }
   else if (a === "authmode") { S.authMode = S.authMode === "signin" ? "signup" : "signin"; render(); }
-  else if (a === "admin") { S.tab = "admin"; ADM.sec = "players"; render(); try { await admLoad(); } catch (e) { toast(friendly(e)); } render(); window.scrollTo(0, 0); }
+  else if (a === "admin") { S.tab = "admin"; ADM.sec = "now"; render(); try { await admLoad(); } catch (e) { toast(friendly(e)); } render(); window.scrollTo(0, 0); }
   else if (a === "admsec") { ADM.sec = b.dataset.id; ADM.edit = null; render(); }
   else if (a === "admpaid") { const was = b.dataset.paid === "1"; admRun(() => sb.rpc("admin_set_paid", { p_entry: Number(b.dataset.id), p_paid: !was }), was ? "Marked unpaid" : "Marked paid"); }
   else if (a === "admstart") { if (confirm("Start the game now? Anyone who has not paid will be held.")) admRun(() => sb.rpc("admin_start_game", { p_game: S.game.id }), "Game started"); }
@@ -910,7 +1030,31 @@ document.addEventListener("click", async (ev) => {
     toast("Password reset for " + name);
   }
   else if (a === "admedit") { ADM.edit = Number(b.dataset.id); render(); }
+  else if (a === "admclearlog") {
+    if (confirm("Clear the recent admin actions? One line will remain to show it was cleared."))
+      admRun(() => sb.rpc("admin_clear_audit_log"), "Log cleared");
+  }
   else if (a === "admcancel") { ADM.edit = null; render(); }
+  else if (a === "admgoedit") { ADM.gw = S.game.current_gameweek; ADM.edit = Number(b.dataset.id); ADM.sec = "fixtures"; try { await admLoadFixtures(); } catch (e) { toast(friendly(e)); } render(); window.scrollTo(0, 0); }
+  else if (a === "admpp") {
+    if (confirm("Mark this match as postponed? It will never count for this game, even if it is replayed."))
+      admRun(() => sb.rpc("admin_update_fixture", { p_id: Number(b.dataset.id), p_kickoff: b.dataset.ko || null, p_status: "postponed", p_home: null, p_away: null }), "Marked postponed");
+  }
+  else if (a === "admsaveres") {
+    const todo = [];
+    document.querySelectorAll("#resbox .fxrow").forEach((r) => {
+      const hg = r.querySelector("[name=hg]").value, ag = r.querySelector("[name=ag]").value;
+      if (hg !== "" && ag !== "") todo.push({ id: Number(r.dataset.fid), ko: r.dataset.ko || null, hg: Number(hg), ag: Number(ag) });
+    });
+    if (!todo.length) return toast("Enter at least one full score first.");
+    admRun(async () => {
+      for (const t of todo) {
+        const r = await sb.rpc("admin_update_fixture", { p_id: t.id, p_kickoff: t.ko, p_status: "played", p_home: t.hg, p_away: t.ag });
+        if (r.error) return r;
+      }
+      return { data: null };
+    }, todo.length + " result" + (todo.length === 1 ? "" : "s") + " saved");
+  }
   else if (a === "admexport") exportXlsx();
   else if (a === "admexportjson") {
     const r = await sb.rpc("admin_export");
@@ -936,6 +1080,8 @@ document.addEventListener("submit", async (ev) => {
     } else {
       const name = String(fd.get("name") || "").trim();
       if (name.length < 2) { btn.disabled = false; return showMsg("authmsg", "err", "Please enter a display name of at least 2 characters."); }
+      const phone = normPhone(fd.get("phone"));
+      if (!phone) { btn.disabled = false; return showMsg("authmsg", "err", "Please enter a UK mobile number, like 07123 456789."); }
       if (password.length < 8) { btn.disabled = false; return showMsg("authmsg", "err", "Your password needs at least 8 characters."); }
       const ok = await sb.rpc("name_available", { p_name: name });
       if (ok.error) { btn.disabled = false; return showMsg("authmsg", "err", friendly(ok.error)); }
@@ -943,11 +1089,17 @@ document.addEventListener("submit", async (ev) => {
       const r = await sb.auth.signUp({ email, password, options: { data: { display_name: name } } });
       if (r.error) { btn.disabled = false; return showMsg("authmsg", "err", friendly(r.error)); }
       if (!r.data.session) { btn.disabled = false; showMsg("authmsg", "err", "Account created but you are not signed in. Email confirmation is probably still switched on in Supabase."); }
+      else { const sp = await sb.rpc("set_my_phone", { p_phone: phone }); if (sp.error) toast(friendly(sp.error)); else { S.phone = phone; } }
     }
+  } else if (f.id === "f-phone") {
+    const ph = normPhone(fd.get("phone"));
+    if (!ph) return showMsg("phmsg", "err", "Please enter a UK mobile number, like 07123 456789.");
+    btn.disabled = true; const r = await sb.rpc("set_my_phone", { p_phone: ph }); btn.disabled = false;
+    if (r.error) showMsg("phmsg", "err", friendly(r.error)); else { S.phone = ph; showMsg("phmsg", "ok", "Number saved."); }
   } else if (f.id === "f-create") {
-    admRun(() => sb.rpc("admin_create_game", { p_name: String(fd.get("name") || "").trim(), p_start: Number(fd.get("start")) }), "Game created");
+    admRun(() => sb.rpc("admin_create_game", { p_name: "Gameweek " + Number(fd.get("start")), p_start: Number(fd.get("start")) }), "Game created");
   } else if (f.id === "f-fx") {
-    const status = String(fd.get("status")); const num = (k) => (fd.get(k) === "" || fd.get(k) === null ? null : Number(fd.get(k)));
+    let status = String(fd.get("status")); if (status === "scheduled" && fd.get("hg") !== "" && fd.get("ag") !== "") status = "played"; const num = (k) => (fd.get(k) === "" || fd.get(k) === null ? null : Number(fd.get(k)));
     const id = Number(f.dataset.id); ADM.edit = null;
     admRun(() => sb.rpc("admin_update_fixture", { p_id: id, p_kickoff: ukLocalToISO(String(fd.get("ko") || "")), p_status: status, p_home: status === "played" ? num("hg") : null, p_away: status === "played" ? num("ag") : null }), "Fixture saved");
   } else if (f.id === "f-import") {
@@ -965,8 +1117,21 @@ document.addEventListener("submit", async (ev) => {
   }
 });
 
+document.addEventListener("input", (ev) => {
+  const el = ev.target;
+  if (el.classList && el.classList.contains("sc") && el.closest("#f-fx")) { const st = el.closest("form").querySelector("[name=status]"); if (st && el.value !== "") st.value = "played"; }
+  if (!el.classList || !el.classList.contains("sc") || ev.inputType !== "insertText" || el.value.length !== 1) return;
+  const grp = el.closest("[data-scgroup]"); if (!grp) return;
+  const all = [...grp.querySelectorAll(".sc")]; const next = all[all.indexOf(el) + 1];
+  if (next) { next.focus(); if (next.select) next.select(); } else el.blur();
+});
+
 document.addEventListener("change", async (ev) => {
   const el = ev.target.closest("[data-chg]"); if (!el) return;
+  if (el.dataset.chg === "fxstatus") {
+    if (el.value === "played") { const h = el.closest("form").querySelector("[name=hg]"); if (h && h.value === "") h.focus(); }
+    return;
+  }
   if (el.dataset.chg === "gw") {
     ADM.gw = Number(el.value); ADM.edit = null;
     try { await admLoadFixtures(); } catch (e) { toast(friendly(e)); }
