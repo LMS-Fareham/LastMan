@@ -381,6 +381,42 @@ function payButton(fee) {
     <p class="muted small" style="margin:8px 0 0">Add your display name as the note. You are marked as paid once the organiser has seen the payment.</p>`;
 }
 
+function introHero() {
+  return `<div class="hero" style="display:block"><div class="eyebrow">Fareham Knights fundraiser</div>
+    <div class="hname" style="font-size:28px;margin:6px 0 8px">Last one standing wins</div>
+    <div class="hsub">Pick one Premier League team to win each week. Win and you stay in. Draw or lose and you are out. You can never pick the same team twice.</div></div>`;
+}
+function introTiles() {
+  const g = S.game, m = S.money;
+  const pot = m && Number(m.winner_pot) > 0 ? gbp(m.winner_pot) : "Building";
+  return `<div class="bento"><div class="tile"><span>Winner's pot</span><b>${pot}</b><small>${g.winner_share_pct}% of all entries</small></div>
+    <div class="tile"><span>Entry</span><b>${gbp(g.entry_fee)}</b><small>${g.previous_game_id ? gbp(g.renewal_fee) + " if you played the last game" : "One payment, one life"}</small></div></div>`;
+}
+function howCard() {
+  const g = S.game;
+  return `<div class="card"><h3>How it works</h3>
+    <div class="rp" style="align-items:flex-start"><span class="chip alive">1</span><div><b>Join and pay.</b><div class="muted small">Pay by PayPal. The organiser marks you as paid and you are in.</div></div></div>
+    <div class="rp" style="align-items:flex-start"><span class="chip alive">2</span><div><b>Pick a team each week.</b><div class="muted small">Choose one team to win, before the first kick-off. Nobody sees your pick until the deadline.</div></div></div>
+    <div class="rp" style="align-items:flex-start"><span class="chip alive">3</span><div><b>Be the last one standing.</b><div class="muted small">The winner takes ${g.winner_share_pct}% of the pot. The rest supports Fareham Knights and the running of the game.</div></div></div></div>`;
+}
+function fixturesPreview(title) {
+  const list = S.fixtures.filter((f) => f.status !== "postponed");
+  if (!list.length) return "";
+  const dfmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long" });
+  const tfmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hour12: false });
+  const groups = [];
+  list.forEach((f) => {
+    const label = f.kickoff ? dfmt.format(new Date(f.kickoff)) : "Time to be confirmed";
+    let gp = groups.find((x) => x.label === label);
+    if (!gp) { gp = { label, rows: [] }; groups.push(gp); }
+    gp.rows.push(f);
+  });
+  const html = groups.map((gp) => `<div class="eyebrow muted" style="margin:12px 0 2px">${esc(gp.label)}</div>` + gp.rows.map((f) =>
+    `<div class="rp" style="padding:8px 0"><span class="mono small" style="width:44px;color:var(--lime)">${f.kickoff ? tfmt.format(new Date(f.kickoff)) : "TBC"}</span>
+      <div style="flex:1;font-weight:600">${esc(S.teamName[f.home_team_id])} v ${esc(S.teamName[f.away_team_id])}</div></div>`).join("")).join("");
+  return `<div class="card"><h3>${esc(title)}</h3>${html}</div>`;
+}
+
 function viewWeek() {
   const g = S.game;
   if (S.loadError) return `<div class="msg err">${esc(S.loadError)}</div>`;
@@ -402,15 +438,16 @@ function viewWeek() {
   } else if (!e) {
     const hc = heldCarried();
     const canJoin = g.status === "entries_open" && deadline() && !passed();
-    body = `<div class="card"><h3>You are not in this game</h3>
-      <p class="muted">Entry is £${Number(g.entry_fee)} for new players${g.previous_game_id ? ", or £" + Number(g.renewal_fee) + " if you played the previous game that rolled over" : ""}. You can pick once the organiser marks you as paid.</p>
-      ${canJoin ? `<button class="btn" data-act="join" ${S.busy ? "disabled" : ""}>Join this game</button>` : `<p class="muted" style="margin:0">Entries for this game have closed. Come back for the next one.</p>`}</div>`;
-    if (hc) body += `<div class="msg ok">Your earlier payment is being held and will carry into the next game.</div>`;
-    body += deadlineCard();
+    body = introHero() + introTiles() + deadlineCard() +
+      (canJoin ? `<button class="btn" data-act="join" ${S.busy ? "disabled" : ""}>Join ${esc(g.name)}</button>
+        <p class="muted small center" style="margin:10px 0 14px">Joining takes one tap. You can choose your team once the organiser has received your payment.</p>`
+        : `<div class="card"><p class="muted" style="margin:0">Entries for this game have closed. Come back for the next one.</p></div>`) +
+      (hc ? `<div class="msg ok">Your earlier payment is being held and will carry into the next game.</div>` : "") +
+      fixturesPreview("Gameweek " + g.current_gameweek + " fixtures") + howCard();
   } else if (e.status === "held") {
     body = `<div class="card"><h3>Your entry is held</h3><p class="muted" style="margin:0">${e.paid ? "You paid, but this game started before it could include you. Your payment carries into the next game automatically." : "This game started before your payment was received. If you pay the organiser, it will carry into the next game."}</p></div>`;
   } else if (!e.paid) {
-    body = `<div class="card red"><h3>You have joined</h3><p style="margin:0">Please pay <b>${gbp(e.fee_due)}</b> to the organiser. Once you are marked as paid, you can choose your team here.</p>${payButton(e.fee_due)}</div>${deadlineCard()}`;
+    body = `<div class="card red"><h3>You have joined</h3><p style="margin:0">Please pay <b>${gbp(e.fee_due)}</b> to the organiser. Once you are marked as paid, you can choose your team here.</p>${payButton(e.fee_due)}</div>${deadlineCard()}${fixturesPreview("Gameweek " + g.current_gameweek + " fixtures")}`;
   } else if (e.status === "out") {
     const mine = myPickNow();
     body = `<div class="card"><h3>You are out</h3><p style="margin:0">Out in gameweek ${e.out_gameweek}: ${esc(REASON[e.out_reason] || "")}. You can still follow the game on the Players tab.</p></div>${leftCard()}`;
@@ -714,12 +751,64 @@ function admFixtures() {
 
 function admMore() {
   const log = ADM.log.map((a) => `<div class="stat"><span>${esc(a.action.replace(/_/g, " "))}</span><span class="muted small">${esc(when(a.at))}</span></div>`).join("");
-  return `<div class="card"><h3>Backup</h3><p class="muted small">Free Supabase projects have no automatic backups. Download a copy now and then. It holds games, entries, fixtures and picks for gameweeks past their deadline, and no emails.</p>
-    <button class="btn" data-act="admexport">Download backup</button></div>
+  return `<div class="card"><h3>Backup</h3><p class="muted small">Free Supabase projects have no automatic backups, so download a copy now and then and keep it somewhere safe. The Excel file has sheets for games and pot, entries, picks (only for gameweeks past their deadline), fixtures and the admin log. No emails are included.</p>
+    <button class="btn" data-act="admexport">Download Excel backup</button>
+    <button class="link" data-act="admexportjson">Download raw data (JSON) instead</button></div>
     <div class="card"><h3>Reminders</h3><p class="muted small">Send a test to your own phone (turn reminders on in Profile first), or preview who would be reminded right now without sending anything.</p>
     <button class="btn" data-act="admtest" style="margin-bottom:12px">Send me a test</button><button class="btn ghost" data-act="admpreview">Preview next reminder</button>
     ${ADM.nlog.length ? `<div style="margin-top:12px">${ADM.nlog.map((n) => `<div class="stat"><span>${esc(n.kind.replace("reminder_", "Reminder ").replace("_", " "))} \u00b7 GW${n.gameweek}</span><span class="muted small">${esc(when(n.created_at))}</span></div>`).join("")}</div>` : `<p class="muted small" style="margin:12px 0 0">No reminders sent yet.</p>`}</div>
     <div class="card"><h3>Recent admin actions</h3>${log || `<p class="muted small" style="margin:0">Nothing yet.</p>`}</div>`;
+}
+
+async function loadXLSX() {
+  if (window.XLSX) return window.XLSX;
+  await new Promise((res, rej) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+    sc.onload = res; sc.onerror = () => rej(new Error("Could not load the Excel library. Check your connection and try again."));
+    document.head.appendChild(sc);
+  });
+  return window.XLSX;
+}
+async function exportXlsx() {
+  toast("Preparing your Excel file...");
+  try {
+    const r = await sb.rpc("admin_export"); if (r.error) throw r.error;
+    const d = r.data; const X = await loadXLSX();
+    const pn = Object.fromEntries(d.profiles.map((p) => [p.id, p.display_name]));
+    const gn = Object.fromEntries(d.games.map((g) => [g.id, g.name]));
+    const tn = (id) => S.teamName[id] || id;
+    const uk = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+    const dt = (iso) => (iso ? uk.format(new Date(iso)).replace(",", "") : "");
+    const sheet = (rows, headers) => {
+      const ws = X.utils.json_to_sheet(rows, { header: headers });
+      ws["!cols"] = headers.map((h) => ({ wch: Math.min(40, Math.max(h.length, ...rows.map((r) => String(r[h] ?? "").length)) + 2) }));
+      return ws;
+    };
+    const yn = (b) => (b ? "Yes" : "No");
+    const games = d.games.map((g) => { const m = S.moneyBy[g.id] || {}; return {
+      "Game": g.name, "Status": STATUS_LABEL[g.status] || g.status, "Start gameweek": g.start_gameweek, "Current gameweek": g.current_gameweek,
+      "New player fee": Number(g.entry_fee), "Renewal fee": Number(g.renewal_fee), "Rolled in": Number(g.pot_carried_in),
+      "Total pot": Number(m.total_pot ?? 0), "Winner's pot": Number(m.winner_pot ?? 0), "Fareham & Running Costs": Number(m.club_pot ?? 0) }; });
+    const entries = d.entries.map((e) => ({
+      "Game": gn[e.game_id], "Player": pn[e.player_id], "Type": e.entry_type, "Fee due": Number(e.fee_due), "Paid": yn(e.paid),
+      "Status": e.status, "Out in gameweek": e.out_gameweek ?? "", "Out because": e.out_reason ?? "", "Paid at": dt(e.paid_at) }));
+    const picks = d.picks.map((p) => ({ "Game": gn[p.game_id], "Gameweek": p.gameweek, "Player": pn[p.player_id], "Team": tn(p.team_id), "Result": p.outcome, "Cycle": p.cycle }))
+      .sort((a, b) => a.Game.localeCompare(b.Game) || a.Gameweek - b.Gameweek || a.Player.localeCompare(b.Player));
+    const fixtures = d.fixtures.map((f) => ({ "Gameweek": f.gameweek, "Kick-off (UK)": f.kickoff ? dt(f.kickoff) : "Time to be confirmed", "Home": tn(f.home_team_id), "Away": tn(f.away_team_id),
+      "Status": f.status, "Score": f.status === "played" ? f.home_goals + "-" + f.away_goals : "", _k: f.kickoff || "9" }))
+      .sort((a, b) => a.Gameweek - b.Gameweek || String(a._k).localeCompare(String(b._k))).map(({ _k, ...rest }) => rest);
+    const audit = d.audit_log.slice().reverse().map((a) => ({ "When (UK)": dt(a.at), "Action": a.action.replace(/_/g, " "), "Detail": JSON.stringify(a.detail || {}) }));
+    const wb = X.utils.book_new();
+    const add = (name, rows, headers) => X.utils.book_append_sheet(wb, sheet(rows, headers), name);
+    add("Games", games, ["Game", "Status", "Start gameweek", "Current gameweek", "New player fee", "Renewal fee", "Rolled in", "Total pot", "Winner's pot", "Fareham & Running Costs"]);
+    add("Entries", entries, ["Game", "Player", "Type", "Fee due", "Paid", "Status", "Out in gameweek", "Out because", "Paid at"]);
+    add("Picks", picks, ["Game", "Gameweek", "Player", "Team", "Result", "Cycle"]);
+    add("Fixtures", fixtures, ["Gameweek", "Kick-off (UK)", "Home", "Away", "Status", "Score"]);
+    add("Admin log", audit, ["When (UK)", "Action", "Detail"]);
+    X.writeFile(wb, "Knights-LMS-backup-" + new Date().toISOString().slice(0, 10) + ".xlsx");
+    toast("Excel file downloaded.");
+  } catch (e) { toast(friendly(e)); }
 }
 
 function viewAdmin() {
@@ -820,7 +909,8 @@ document.addEventListener("click", async (ev) => {
   }
   else if (a === "admedit") { ADM.edit = Number(b.dataset.id); render(); }
   else if (a === "admcancel") { ADM.edit = null; render(); }
-  else if (a === "admexport") {
+  else if (a === "admexport") exportXlsx();
+  else if (a === "admexportjson") {
     const r = await sb.rpc("admin_export");
     if (r.error) return toast(friendly(r.error));
     const blob = new Blob([JSON.stringify(r.data, null, 2)], { type: "application/json" });
