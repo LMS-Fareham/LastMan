@@ -70,12 +70,34 @@ label{display:block;font-size:13px;color:var(--muted);margin:0 0 4px}
 .auth .brand img{width:84px;height:84px;border-radius:50%}
 .auth .brand h1{font-size:22px;margin:10px 0 2px}
 .link{background:none;border:0;color:#ff7b80;font-size:15px;padding:10px;width:100%;text-align:center}
-.cd{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.5px}
 .team{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card2);color:var(--text);
   border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px;font-size:16px}
-.team .dot{width:20px;height:20px;border-radius:50%;border:2px solid #55555c;flex:none}
 .team.sel{border-color:var(--red);background:var(--red-soft)}
-.team.sel .dot{border-color:var(--red);background:var(--red);box-shadow:inset 0 0 0 4px var(--red-soft)}
+.team.sel::after{content:"\2713";margin-left:auto;color:#fff;font-weight:800;font-size:18px}
+.dl{display:flex;justify-content:space-between;align-items:baseline;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:6px;font-size:14px}
+.dl span{color:var(--muted)}
+.dl b{font-variant-numeric:tabular-nums;font-size:16px}
+.dl.locked b{color:var(--muted)}
+.dlnote{margin:0 0 14px 4px}
+.badge{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;font-style:normal;font-weight:800;font-size:12px;letter-spacing:.3px;flex:none;border:2px solid rgba(255,255,255,.2)}
+.badge.sm{width:30px;height:30px;font-size:10px}
+.badge.xl{width:68px;height:68px;font-size:20px}
+.hero{display:flex;align-items:center;gap:16px;border-radius:20px;padding:20px 18px;margin-bottom:12px;background:linear-gradient(135deg,#8f0f14,#d71920 60%,#8f0f14);box-shadow:0 8px 30px rgba(215,25,32,.25)}
+.hero.empty{background:var(--card);border:1.5px dashed #444;box-shadow:none}
+.eyebrow{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;opacity:.85}
+.hname{font-size:30px;font-weight:800;line-height:1.1;margin:2px 0}
+.hsub{font-size:14px;opacity:.85}
+.hint{margin:0 4px 12px}
+main.withbar{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+.savebar{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom));z-index:7;padding:12px 16px 10px;background:linear-gradient(0deg,#0b0b0c 65%,rgba(11,11,12,0))}
+.savebar .in{max-width:560px;margin:0 auto}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.pchip{background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:13px}
+.pchip.me{border-color:var(--red)}
+.rp{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.rp:last-child{border-bottom:0}
+.rp .n{margin-left:auto;font-weight:800;font-size:20px}
+a.btn{display:block;text-align:center;text-decoration:none}
 .team b{display:block}
 .team span{font-size:13px;color:var(--muted)}
 .stat{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)}
@@ -104,6 +126,16 @@ summary::-webkit-details-marker{display:none}
 const SUPABASE_URL = "https://wvxwpxlexhjkptdbrxae.supabase.co";
 const SUPABASE_KEY = "sb_publishable_rOrLK1lL_PYZljk3nilvcg_L7lDtaoL";
 const CLUB_LABEL = "Fareham & Running Costs";
+// Paste your PayPal.Me link here, for example "https://paypal.me/yourname". Leave empty to hide the PayPal button.
+const PAYPAL_ME = "";
+// Team badges: short code, background, text colour. Colours only, no club crests.
+const TEAM_STYLE = {
+  1: ["BOU", "#da291c", "#fff"], 2: ["ARS", "#ef0107", "#fff"], 3: ["AVL", "#7b2142", "#fff"], 4: ["BRE", "#e30613", "#fff"],
+  5: ["BHA", "#0057b8", "#fff"], 6: ["CHE", "#034694", "#fff"], 7: ["COV", "#59a9dd", "#0b0b0c"], 8: ["CRY", "#1b458f", "#fff"],
+  9: ["EVE", "#003399", "#fff"], 10: ["FUL", "#e8e8e8", "#0b0b0c"], 11: ["HUL", "#f5a31a", "#0b0b0c"], 12: ["IPS", "#3a64a3", "#fff"],
+  13: ["LEE", "#f2c200", "#0b0b0c"], 14: ["LIV", "#c8102e", "#fff"], 15: ["MCI", "#6cabdd", "#0b0b0c"], 16: ["MUN", "#da020e", "#fff"],
+  17: ["NEW", "#2b2b2f", "#fff"], 18: ["NFO", "#dd0000", "#fff"], 19: ["SUN", "#eb172b", "#fff"], 20: ["TOT", "#132257", "#fff"]
+};
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
@@ -235,46 +267,87 @@ function viewAuth() {
   </div>`;
 }
 
+function badge(id, size) {
+  const t = TEAM_STYLE[id] || ["???", "#444", "#fff"];
+  return `<i class="badge ${size || ""}" style="background:${t[1]};color:${t[2]}">${t[0]}</i>`;
+}
+function canPick() {
+  const e = myEntry(); const g = S.game;
+  return !!(g && e && e.paid && e.status === "alive" && ["entries_open", "running"].includes(g.status) && deadline() && !passed());
+}
+function oppFor(teamId) {
+  const f = S.fixtures.find((x) => x.status !== "postponed" && (x.home_team_id === teamId || x.away_team_id === teamId));
+  if (!f) return null;
+  const home = f.home_team_id === teamId;
+  return { home, opp: S.teamName[home ? f.away_team_id : f.home_team_id], kickoff: f.kickoff };
+}
+
 function deadlineCard() {
   const d = deadline();
-  if (!S.gw || !d) return `<div class="card"><h3>Deadline</h3><p class="muted" style="margin:0">Kick-off times for gameweek ${S.game.current_gameweek} are not confirmed yet, so picks are not open. They open as soon as the organiser sets the times.</p></div>`;
-  if (passed()) return `<div class="card"><h3>Deadline passed</h3><p class="muted" style="margin:0">Picks closed on ${esc(when(S.gw.deadline))} (UK time).</p></div>`;
-  return `<div class="card red"><div class="muted small">Picks close ${esc(when(S.gw.deadline))} (UK time)</div>
-    <div class="cd" id="cd">--</div><div class="muted small">First kick-off of the gameweek</div></div>`;
+  if (!S.gw || !d) return `<div class="dl"><span>Picks are not open yet</span></div><p class="muted small dlnote">Kick-off times for gameweek ${S.game.current_gameweek} are not confirmed. Picks open once the organiser sets them.</p>`;
+  if (passed()) return `<div class="dl locked"><span>Picks closed</span><b>${esc(when(S.gw.deadline))}</b></div>`;
+  return `<div class="dl"><span>Picks close in</span><b id="cd">--</b></div><p class="muted small dlnote">${esc(when(S.gw.deadline))} UK time, the first kick-off</p>`;
 }
 
-function fixturesCard() {
-  if (!S.fixtures.length) return "";
-  const rows = S.fixtures.map((f) => `<div class="stat"><span>${esc(S.teamName[f.home_team_id])} v ${esc(S.teamName[f.away_team_id])}</span>
-    <span class="muted small">${f.status === "postponed" ? "Postponed" : f.status === "played" ? f.home_goals + "-" + f.away_goals : esc(when(f.kickoff))}</span></div>`).join("");
-  return `<div class="card"><details><summary><h3 style="margin:0">Gameweek ${S.game.current_gameweek} matches</h3><span class="muted small">Show</span></summary>${rows}</details></div>`;
-}
-
-function pickCard() {
+function heroCard() {
   const mine = myPickNow(); const open = !!deadline() && !passed();
-  let h = "";
-  if (mine) {
-    const f = S.fixtures.find((x) => x.home_team_id === mine.team_id || x.away_team_id === mine.team_id);
-    const opp = f ? S.teamName[f.home_team_id === mine.team_id ? f.away_team_id : f.home_team_id] : "";
-    h += `<div class="card"><div class="muted small">Your pick for gameweek ${S.game.current_gameweek}</div>
-      <div class="big">${esc(S.teamName[mine.team_id])}</div>${opp ? `<div class="muted">v ${esc(opp)}</div>` : ""}
-      <div class="muted small" style="margin-top:6px">${open ? "You can change it until the deadline." : "Locked in."}</div></div>`;
-  } else if (!open) {
-    h += `<div class="card"><h3>No pick made</h3><p class="muted" style="margin:0">${deadline() ? "You did not pick before the deadline, so you will be out when the gameweek is settled." : "Picks are not open yet."}</p></div>`;
+  const team = S.sel || (mine && mine.team_id);
+  if (team) {
+    const saved = !!mine && mine.team_id === team; const o = oppFor(team);
+    const eyebrow = saved ? (open ? "Your pick · locked in" : "Your pick · final") : "Selected · not saved yet";
+    return `<div class="hero">${badge(team, "xl")}<div><div class="eyebrow">${eyebrow}</div><div class="hname">${esc(S.teamName[team])}</div>
+      <div class="hsub">${o ? (o.home ? "Home" : "Away") + " v " + esc(o.opp) + " · " + esc(when(o.kickoff)) : ""}</div></div></div>
+      ${saved && open ? `<p class="muted small hint">Changed your mind? Choose another team below until the deadline.</p>` : ""}`;
   }
-  if (open) {
-    if (!S.avail.length) {
-      h += `<div class="card"><p class="muted" style="margin:0">No teams are available to pick right now.</p></div>`;
-    } else {
-      const rows = S.avail.map((t) => `<button class="team ${S.sel === t.team_id ? "sel" : ""}" data-act="sel" data-id="${t.team_id}">
-        <i class="dot"></i><div><b>${esc(t.team_name)}</b><span>${t.is_home ? "Home" : "Away"} v ${esc(t.opponent_name)} · ${esc(when(t.kickoff))}</span></div></button>`).join("");
-      const changed = !mine || S.sel !== mine.team_id;
-      h += `<div class="card"><h3>${mine ? "Change your pick" : "Choose your team to win"}</h3>
-        <p class="muted small">Teams you have already used do not appear. Other players cannot see your pick until the deadline.</p>${rows}
-        <button class="btn" data-act="savepick" ${(!S.sel || !changed || S.busy) ? "disabled" : ""}>${S.busy ? "Saving..." : mine ? "Save change" : "Lock in pick"}</button></div>`;
-    }
+  if (!open) return `<div class="hero empty"><div><div class="eyebrow">No pick made</div><div class="hsub" style="margin-top:4px">${deadline() ? "You missed the deadline, so you will be out when the gameweek is settled." : "Picks are not open yet."}</div></div></div>`;
+  return `<div class="hero empty"><div><div class="eyebrow">Gameweek ${S.game.current_gameweek}</div><div class="hname">Pick your winner</div><div class="hsub">Choose a team below, then lock it in.</div></div></div>`;
+}
+
+function pickList() {
+  if (!canPick()) return "";
+  if (!S.avail.length) return `<div class="card"><p class="muted" style="margin:0">No teams are available to pick right now.</p></div>`;
+  const mine = myPickNow();
+  const rows = S.avail.map((t) => `<button class="team ${S.sel === t.team_id ? "sel" : ""}" data-act="sel" data-id="${t.team_id}">
+    ${badge(t.team_id)}<div><b>${esc(t.team_name)}</b><span>${t.is_home ? "Home" : "Away"} v ${esc(t.opponent_name)} · ${esc(when(t.kickoff))}</span></div></button>`).join("");
+  return `<h3 style="margin:6px 2px 10px">${mine ? "Change your pick" : "Choose your team to win"}</h3>${rows}
+    <p class="muted small" style="margin:4px 2px 14px">Teams you have already used do not appear. Nobody else can see your pick until the deadline.</p>`;
+}
+
+function saveBar() {
+  if (S.tab !== "week" || !canPick() || !S.sel) return "";
+  const mine = myPickNow(); if (mine && mine.team_id === S.sel) return "";
+  const name = S.teamName[S.sel];
+  return `<div class="savebar"><div class="in"><button class="btn" data-act="savepick" ${S.busy ? "disabled" : ""}>${S.busy ? "Saving..." : (mine ? "Change pick to " : "Lock in ") + esc(name)}</button></div></div>`;
+}
+
+function leftCard() {
+  const g = S.game; if (!g) return "";
+  const list = S.entries.filter((e) => e.paid && e.status !== "held");
+  const live = list.filter((e) => e.status !== "out");
+  if (!live.length) return "";
+  const nm = (e) => esc(S.names[e.player_id] || "Player") + (e.player_id === uid() ? " (you)" : "");
+  if (g.status === "running" && passed()) {
+    const groups = {}; const none = [];
+    live.forEach((e) => {
+      const pk = S.picks.find((p) => p.player_id === e.player_id && p.gameweek === g.current_gameweek);
+      if (pk) (groups[pk.team_id] = groups[pk.team_id] || []).push(e); else none.push(e);
+    });
+    const rows = Object.keys(groups).sort((a, b) => groups[b].length - groups[a].length || S.teamName[a].localeCompare(S.teamName[b]))
+      .map((id) => `<div class="rp">${badge(Number(id), "sm")}<div><b>${esc(S.teamName[id])}</b><div class="muted small">${groups[id].map(nm).join(", ")}</div></div><span class="n">${groups[id].length}</span></div>`).join("");
+    const noneRow = none.length ? `<div class="rp"><div><b style="color:#ff7b80">No pick</b><div class="muted small">${none.map(nm).join(", ")}</div></div><span class="n">${none.length}</span></div>` : "";
+    return `<div class="card"><h3>This round's picks</h3>${rows}${noneRow}</div>`;
   }
-  return h;
+  const chips = live.map((e) => `<span class="pchip ${e.player_id === uid() ? "me" : ""}">${nm(e)}</span>`).join("");
+  const title = g.status === "running" ? "Who is still in" : "Players so far";
+  return `<div class="card"><div class="row"><h3 style="margin:0">${title}</h3><span class="muted small">${live.length} ${live.length === 1 ? "player" : "players"}</span></div>
+    <div class="chips">${chips}</div><p class="muted small" style="margin:0">Everyone's picks are revealed when the deadline passes.</p></div>`;
+}
+
+function payButton(fee) {
+  if (!PAYPAL_ME) return "";
+  const base = PAYPAL_ME.replace(/\/+$/, "");
+  return `<a class="btn" style="margin-top:12px" href="${esc(base)}/${Number(fee)}GBP" target="_blank" rel="noopener">Pay ${gbp(fee)} with PayPal</a>
+    <p class="muted small" style="margin:8px 0 0">Add your display name as the note. You are marked as paid once the organiser has seen the payment.</p>`;
 }
 
 function viewWeek() {
@@ -306,17 +379,17 @@ function viewWeek() {
   } else if (e.status === "held") {
     body = `<div class="card"><h3>Your entry is held</h3><p class="muted" style="margin:0">${e.paid ? "You paid, but this game started before it could include you. Your payment carries into the next game automatically." : "This game started before your payment was received. If you pay the organiser, it will carry into the next game."}</p></div>`;
   } else if (!e.paid) {
-    body = `<div class="card red"><h3>You have joined</h3><p style="margin:0">Please pay <b>${gbp(e.fee_due)}</b> to the organiser. Once you are marked as paid, you can choose your team here.</p></div>${deadlineCard()}`;
+    body = `<div class="card red"><h3>You have joined</h3><p style="margin:0">Please pay <b>${gbp(e.fee_due)}</b> to the organiser. Once you are marked as paid, you can choose your team here.</p>${payButton(e.fee_due)}</div>${deadlineCard()}`;
   } else if (e.status === "out") {
     const mine = myPickNow();
-    body = `<div class="card"><h3>You are out</h3><p style="margin:0">Out in gameweek ${e.out_gameweek}: ${esc(REASON[e.out_reason] || "")}. You can still follow the game on the Players tab.</p></div>`;
+    body = `<div class="card"><h3>You are out</h3><p style="margin:0">Out in gameweek ${e.out_gameweek}: ${esc(REASON[e.out_reason] || "")}. You can still follow the game on the Players tab.</p></div>${leftCard()}`;
   } else if (e.status === "winner") {
     body = `<div class="card red"><h3>You won</h3><p style="margin:0">Congratulations. The organiser will arrange your prize.</p></div>`;
   } else {
-    const waiting = g.status === "entries_open" ? `<div class="msg ok">The game starts once the first deadline passes, as long as at least ${g.min_entrants} players have paid. You can make your pick now.</div>` : "";
-    body = `<div class="muted small" style="margin:-4px 0 10px">Gameweek ${g.current_gameweek} · You are <b style="color:var(--green)">in</b></div>${waiting}${deadlineCard()}${pickCard()}`;
+    const waiting = g.status === "entries_open" ? `<p class="muted small" style="margin:0 2px 14px">The game starts once the first deadline passes, as long as at least ${g.min_entrants} players have paid. You can make your pick now.</p>` : "";
+    body = `${heroCard()}${deadlineCard()}${pickList()}${leftCard()}${waiting}`;
   }
-  return head + body + fixturesCard();
+  return head + body;
 }
 
 function viewPlayers() {
@@ -416,8 +489,9 @@ function render() {
   if (!S.session) { $app.innerHTML = viewAuth(); return; }
   const views = { week: viewWeek, players: viewPlayers, pot: viewPot, rules: viewRules, profile: viewProfile };
   const body = S.loading ? `<div class="spin">Loading...</div>` : views[S.tab]();
+  const bar = S.loading ? "" : saveBar();
   $app.innerHTML = `<header class="top"><div class="logo">LMS</div><h1>Knights Last Man Standing</h1><button data-act="refresh" aria-label="Refresh">Refresh</button></header>
-    <main>${body}</main>
+    <main class="${bar ? "withbar" : ""}">${body}</main>${bar}
     <nav class="tabs"><div class="in">${TABS.map(([k, l]) => `<button data-act="tab" data-id="${k}" class="${S.tab === k ? "on" : ""}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg>${l}</button>`).join("")}</div></nav>`;
   startCountdown();
 }
@@ -429,7 +503,7 @@ function startCountdown() {
     if (s <= 0) { clearInterval(cdTimer); refresh(); return; }
     const days = Math.floor(s / 86400); s -= days * 86400;
     const h = Math.floor(s / 3600); s -= h * 3600; const m = Math.floor(s / 60); s -= m * 60;
-    el.textContent = (days ? days + "d " : "") + h + "h " + String(m).padStart(2, "0") + "m " + String(s).padStart(2, "0") + "s";
+    el.textContent = days ? days + "d " + h + "h " + String(m).padStart(2, "0") + "m" : h + "h " + String(m).padStart(2, "0") + "m " + String(s).padStart(2, "0") + "s";
   };
   tick(); cdTimer = setInterval(tick, 1000);
 }
@@ -445,6 +519,7 @@ async function savePick() {
   if (r.error) { toast(friendly(r.error)); await refresh(); return; }
   toast("Pick saved: " + S.teamName[S.sel]);
   await refresh();
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 async function joinGame() {
   if (S.busy) return; S.busy = true; render();
