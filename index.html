@@ -357,6 +357,24 @@ function deadlineCard() {
   return `<div class="bento"><div class="tile"><span>Picks close in</span><b id="cd">--</b><small>${esc(when(S.gw.deadline))} UK</small></div>${right}</div>`;
 }
 
+function historyCard() {
+  const me = uid(); const pks = S.picks.filter((p) => p.player_id === me).sort((a, b) => a.gameweek - b.gameweek);
+  if (!pks.length) return "";
+  const rows = pks.map((p) => `<div class="stat"><span>GW${p.gameweek} · ${esc(S.teamName[p.team_id] || "")}</span><span class="chip ${p.outcome}">${OUTCOME[p.outcome]}</span></div>`).join("");
+  return `<div class="card"><h3>Your picks so far</h3>${rows}<p class="muted small" style="margin:8px 0 0">Teams you have used do not appear in your list again until you have used all 20.</p></div>`;
+}
+function pickResultCard() {
+  const mine = myPickNow(); if (!mine || !passed()) return "";
+  const f = S.fixtures.find((x) => x.home_team_id === mine.team_id || x.away_team_id === mine.team_id);
+  if (!f) return "";
+  const h = S.teamName[f.home_team_id], a = S.teamName[f.away_team_id];
+  let line;
+  if (mine.outcome !== "pending") line = `${esc(h)} ${f.home_goals ?? ""} - ${f.away_goals ?? ""} ${esc(a)}. Your pick: <b>${OUTCOME[mine.outcome]}</b>.`;
+  else if (f.status === "played") line = `Full time: ${esc(h)} <b>${f.home_goals} - ${f.away_goals}</b> ${esc(a)}. The organiser confirms who is through when the gameweek is settled.`;
+  else if (f.status === "postponed") line = `${esc(h)} v ${esc(a)} has been postponed. Your pick is void and you stay in.`;
+  else line = `${esc(h)} v ${esc(a)} · ${esc(when(f.kickoff))}. Result to follow.`;
+  return `<div class="card"><div class="eyebrow muted">Your match</div><p style="margin:4px 0 0">${line}</p></div>`;
+}
 function heroCard() {
   const mine = myPickNow(); const open = !!deadline() && !passed();
   const team = S.sel || (mine && mine.team_id);
@@ -482,7 +500,7 @@ function viewWeek() {
     <span class="chip">${{ entries_open: "Entries open", running: "Running", finished: "Finished", rolled_over: "Rolled over" }[g.status]}</span></div>`;
   if (S.profile && S.profile.is_admin) {
     return head + `<div class="card red"><h3>You are the organiser</h3><p style="margin:0">Admin accounts run the game and do not play, so there is nothing to pay or pick here. Everything you need is in Admin tools.</p>
-      <button class="btn" style="margin-top:12px" data-act="admin">Open Admin tools</button></div>${fixturesPreview("Gameweek " + g.current_gameweek + " fixtures")}${shareCard()}`;
+      <button class="btn" style="margin-top:12px" data-act="admin">Open Admin tools</button></div>${["entries_open", "running"].includes(g.status) ? deadlineCard() : ""}${fixturesPreview("Gameweek " + g.current_gameweek + " fixtures")}${shareCard()}`;
   }
   let body = "";
   const phoneBanner = S.phone === null && !["finished", "rolled_over"].includes(g.status)
@@ -512,12 +530,12 @@ function viewWeek() {
     body = `<div class="card red"><h3>Payment due</h3><p style="margin:0">Please pay <b>${gbp(e.fee_due)}</b> before the first deadline below. You can choose your team now, but it only counts once the organiser has marked you as paid.</p>${payButton(e.fee_due)}</div>${costNote()}${heroCard()}${deadlineCard()}${pickList()}${leftCard()}`;
   } else if (e.status === "out") {
     const mine = myPickNow();
-    body = `<div class="card"><h3>You are out</h3><p style="margin:0">Out in gameweek ${e.out_gameweek}: ${esc(REASON[e.out_reason] || "")}. You can still follow the game on the Players tab.</p></div>${leftCard()}`;
+    body = `<div class="card"><h3>You are out</h3><p style="margin:0">Out in gameweek ${e.out_gameweek}: ${esc(REASON[e.out_reason] || "")}. You can still follow the game on the Players tab.</p></div>${leftCard()}${historyCard()}`;
   } else if (e.status === "winner") {
     body = `<div class="card red"><h3>You won</h3><p style="margin:0">Congratulations. The organiser will arrange your prize.</p></div>`;
   } else {
     const waiting = g.status === "entries_open" ? `<p class="muted small" style="margin:0 2px 14px">The game starts once the first deadline passes, as long as at least ${g.min_entrants} players have paid. You can make your pick now.</p>` : "";
-    body = `${heroCard()}${deadlineCard()}${pickList()}${leftCard()}${waiting}`;
+    body = `${heroCard()}${pickResultCard()}${deadlineCard()}${pickList()}${leftCard()}${historyCard()}${waiting}`;
   }
   return head + phoneBanner + body + shareCard();
 }
@@ -553,7 +571,7 @@ function viewPot() {
   const hist = S.games.map((x) => {
     const mm = S.moneyBy[x.id]; const w = (S.winnersBy[x.id] || []).map((id) => esc(S.names[id] || "Player")).join(", ");
     const st = { entries_open: "Entries open", running: "Running", finished: "Finished", rolled_over: "Rolled over" }[x.status];
-    return `<div class="stat"><span>${esc(gname(x))}<br><span class="muted small">${st}${w ? " · " + w : ""}</span></span><b>${mm ? gbp(mm.total_pot) : ""}</b></div>`;
+    return `<div class="stat"><span>${esc(gname(x))}<br><span class="muted small">${st}${w ? " · " + w : ""}${x.status === "finished" ? " · prize " + (x.winner_paid_out_at ? "paid" : "to be paid") + ", club " + (x.club_paid_at ? "paid" : "to be paid") : ""}</span></span><b>${mm ? gbp(mm.total_pot) : ""}</b></div>`;
   }).join("");
   return `<h2>Pot</h2><div class="card red"><div class="muted small">Total prize pot</div><div class="big">${gbp(m.total_pot)}</div>
     <div class="muted small">${m.paid_entries} paid ${m.paid_entries === 1 ? "entry" : "entries"}${Number(g.pot_carried_in) > 0 ? " plus " + gbp(g.pot_carried_in) + " rolled over" : ""}</div></div>
@@ -766,7 +784,9 @@ function admPlayers() {
       <div class="muted small" style="overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div>
       <div style="display:flex;gap:16px;flex-wrap:wrap">${p.player_id !== uid() ? `<button class="link" style="text-align:left;padding:4px 0 0;font-size:13px;width:auto" data-act="admreset" data-id="${esc(p.player_id)}" data-name="${esc(p.display_name)}">Reset password</button>` : ""}${p.entry_id && g && g.status === "entries_open" ? `<button class="link" style="text-align:left;padding:4px 0 0;font-size:13px;width:auto;color:var(--coral)" data-act="admwithdraw" data-id="${p.entry_id}" data-name="${esc(p.display_name)}" data-paid="${p.paid ? 1 : 0}" data-fee="${esc(p.fee_due)}">Withdraw from game</button>` : ""}${!p.entry_id ? `<button class="link" style="text-align:left;padding:4px 0 0;font-size:13px;width:auto;color:var(--coral)" data-act="admdelplayer" data-id="${esc(p.player_id)}" data-name="${esc(p.display_name)}">Delete account</button>` : ""}</div></div><div style="margin-left:auto">${right}</div></div>`;
   }).join("");
-  return `<div class="card"><div class="row"><b>${paid} paid</b><b style="color:${awaiting ? "var(--coral)" : "var(--muted)"}">${awaiting} awaiting payment</b></div><div class="muted small" style="margin-top:4px">${g ? "Minimum " + g.min_entrants + " paid players to start. Unpaid players are listed first." : "No game yet."}</div></div>
+  const collected = ps.filter((p) => p.entry_id && p.paid && p.entry_status !== "held").reduce((t, p) => t + Number(p.fee_due || 0), 0);
+  return `<div class="card"><div class="row"><b>${paid} paid</b><b style="color:${awaiting ? "var(--coral)" : "var(--muted)"}">${awaiting} awaiting payment</b></div><div class="muted small" style="margin-top:4px">${g ? "Minimum " + g.min_entrants + " paid players to start. Unpaid players are listed first." : "No game yet."}</div>
+    ${g ? `<div class="stat" style="margin-top:8px"><span>Entry fees marked paid</span><b>${gbp(collected)}</b></div><p class="muted small" style="margin:0">Check this against Collctiv.${Number(g.pot_carried_in) > 0 ? " The pot also includes " + gbp(g.pot_carried_in) + " carried in from the last game." : ""} If Collctiv shows more, someone has paid and is not marked yet.</p>` : ""}</div>
     <div class="card" style="padding:4px 16px">${rows || `<p class="muted" style="padding:12px 0;margin:0">No players yet.</p>`}</div>
     <p class="muted small">Players join themselves in the app. You mark them as paid once you have seen their payment.</p>`;
 }
@@ -774,6 +794,17 @@ function admPlayers() {
 function payMsg(name, fee) {
   return "Hi " + fnameOf(name) + ", it's " + fnameOf(S.profile && S.profile.display_name) + " from Fareham Knights Last Man Standing. Your entry is still waiting for payment (" + gbp(fee) + "). You can pay here: " + PAY_URL + " Your pick only counts once you are marked as paid, before the first deadline.";
 }
+function admPayouts() {
+  const done = S.games.filter((x) => x.status === "finished");
+  if (!done.length) return "";
+  const row = (x, kind, label, amount, at) => `<div class="rp"><div><b>${esc(label)}</b><div class="muted small">${gbp(amount)}${at ? " · recorded " + esc(when(at)) : ""}</div></div>
+    <button class="sbtn ${at ? "on" : ""}" style="margin-left:auto" data-act="admpayout" data-game="${x.id}" data-kind="${kind}" data-done="${at ? 0 : 1}">${at ? "Paid" : "Mark paid"}</button></div>`;
+  return `<div class="card"><h3>Payouts</h3><p class="muted small">Tick these once the money has actually been sent, so you do not have to remember.</p>${done.map((x) => {
+    const m = S.moneyBy[x.id] || {}; const w = (S.winnersBy[x.id] || []).map((id) => S.names[id] || "Player").join(", ");
+    return `<div class="eyebrow muted" style="margin-top:8px">${esc(gname(x))}${w ? " · winner " + esc(w) : ""}</div>${row(x, "winner", "Winner's pot", Number(m.winner_pot || 0), x.winner_paid_out_at)}${row(x, "club", CLUB_LABEL, Number(m.club_pot || 0), x.club_paid_at)}`;
+  }).join("")}</div>`;
+}
+
 function admAwaiting() {
   const w = ADM.players.filter((p) => p.entry_id && !p.paid && p.entry_status !== "held");
   if (!w.length) return `<div class="card"><h3>Payments</h3><p class="muted small" style="margin:0">Everyone who has joined has paid.</p></div>`;
@@ -847,7 +878,7 @@ function admEnded() {
 // The one place the admin works from: it shows whatever the game needs next.
 function admNow() {
   const g = S.game;
-  if (!g || g.status === "finished" || g.status === "rolled_over") return admEnded() + admCreate();
+  if (!g || g.status === "finished" || g.status === "rolled_over") return admEnded() + admPayouts() + admCreate();
   const paidN = ADM.players.filter((p) => p.entry_id && p.paid && p.entry_status !== "held").length;
   const dl = S.gw && S.gw.deadline; const pass = passed();
   const scheduled = S.fixtures.filter((f) => f.status === "scheduled").length;
@@ -900,6 +931,7 @@ function admMore() {
   return `<div class="card"><h3>Backup</h3><p class="muted small">Free Supabase projects have no automatic backups, so download a copy now and then and keep it somewhere safe. The Excel file has sheets for games and pot, entries, picks (only for gameweeks past their deadline), fixtures and the admin log. No emails are included.</p>
     <button class="btn" data-act="admexport">Download Excel backup</button>
     <button class="link" data-act="admexportjson">Download raw data (JSON) instead</button></div>
+    ${admPayouts()}
     <div class="card"><h3>Reminders</h3><p class="muted small">Send a test to your own phone (turn reminders on in Profile first), or preview who would be reminded right now without sending anything.</p>
     <button class="btn" data-act="admtest" style="margin-bottom:12px">Send me a test</button><button class="btn ghost" data-act="admpreview">Preview next reminder</button>
     ${ADM.nlog.length ? `<div style="margin-top:12px">${ADM.nlog.map((n) => `<div class="stat"><span>${esc(n.kind.replace("reminder_", "Reminder ").replace("_", " "))} \u00b7 GW${n.gameweek}</span><span class="muted small">${esc(when(n.created_at))}</span></div>`).join("")}</div>` : `<p class="muted small" style="margin:12px 0 0">No reminders sent yet.</p>`}</div>
@@ -1085,6 +1117,9 @@ document.addEventListener("click", async (ev) => {
   else if (a === "admedit") { ADM.edit = Number(b.dataset.id); render(); }
   else if (a === "share") { shareApp(); }
   else if (a === "copylink") { copyLink(); }
+  else if (a === "admpayout") {
+    admRun(() => sb.rpc("admin_set_payout", { p_game: Number(b.dataset.game), p_kind: b.dataset.kind, p_done: b.dataset.done === "1" }), b.dataset.done === "1" ? "Recorded as paid" : "Payout tick removed");
+  }
   else if (a === "admclearlog") {
     if (confirm("Clear the recent admin actions? One line will remain to show it was cleared."))
       admRun(() => sb.rpc("admin_clear_audit_log"), "Log cleared");
