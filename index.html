@@ -574,8 +574,7 @@ function viewWeek() {
   const head = `<div class="row" style="margin-bottom:8px"><h2 style="margin:0">${esc(gname(g))}</h2>
     <span class="chip">${{ entries_open: "Entries open", running: "Running", finished: "Finished", rolled_over: "Rolled over" }[g.status]}</span></div>`;
   if (S.profile && S.profile.is_admin) {
-    return head + `${promoCard()}<div class="card red"><h3>You are the organiser</h3><p style="margin:0">Admin accounts run the game and do not play, so there is nothing to pay or pick here. Everything you need is in Admin tools.</p>
-      <button class="btn" style="margin-top:12px" data-act="admin">Open Admin tools</button></div>${["entries_open", "running"].includes(g.status) ? deadlineCard() : ""}${fixturesPreview("Gameweek " + g.current_gameweek + " fixtures")}${shareCard()}`;
+    return head + `${promoCard()}<button class="btn" style="margin-bottom:12px" data-act="admin">Open Admin tools</button>${["entries_open", "running"].includes(g.status) ? deadlineCard() : ""}${fixturesPreview("Gameweek " + g.current_gameweek + " fixtures")}${shareCard()}`;
   }
   let body = "";
   const phoneBanner = S.phone === null && !["finished", "rolled_over"].includes(g.status)
@@ -1058,7 +1057,7 @@ function admFixtures() {
 
 function admMore() {
   const log = ADM.log.map((a) => `<div class="stat"><span>${esc(a.action.replace(/_/g, " "))}</span><span class="muted small">${esc(when(a.at))}</span></div>`).join("");
-  return `<div class="card"><h3>Backup</h3><p class="muted small">Free Supabase projects have no automatic backups, so download a copy now and then and keep it somewhere safe. The Excel file has sheets for games and pot, entries, picks (only for gameweeks past their deadline), fixtures and the admin log. No emails are included.</p>
+  return `<div class="card"><h3>Backup</h3><p class="muted small">Free Supabase projects have no automatic backups, so download a copy now and then and keep it somewhere safe. The Excel file has sheets for games and pot, entries, buy-backs, picks (only for gameweeks past their deadline), fixtures and the admin log. No emails are included.</p>
     <button class="btn" data-act="admexport">Download Excel backup</button>
     <button class="link" data-act="admexportjson">Download raw data (JSON) instead</button></div>
     ${admPayouts()}
@@ -1067,6 +1066,9 @@ function admMore() {
     ${ADM.nlog.length ? `<div style="margin-top:12px">${ADM.nlog.map((n) => `<div class="stat"><span>${esc(n.kind.replace("reminder_", "Reminder ").replace("_", " "))} \u00b7 GW${n.gameweek}</span><span class="muted small">${esc(when(n.created_at))}</span></div>`).join("")}</div>` : `<p class="muted small" style="margin:12px 0 0">No reminders sent yet.</p>`}</div>
     <div class="card"><h3>Recent admin actions</h3>${log || `<p class="muted small" style="margin:0">Nothing yet.</p>`}${log ? `<button class="link" style="text-align:left;padding:10px 0 0" data-act="admclearlog">Clear this log</button>` : ""}</div>`;
 }
+
+// UK date as yy-mm-dd, for backup file names.
+const backupDate = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "2-digit", month: "2-digit", day: "2-digit" }).format(new Date());
 
 async function loadXLSX() {
   if (window.XLSX) return window.XLSX;
@@ -1101,6 +1103,10 @@ async function exportXlsx() {
     const entries = d.entries.map((e) => ({
       "Game": gn[e.game_id], "Player": pn[e.player_id], "Type": e.entry_type, "Fee due": Number(e.fee_due), "Paid": yn(e.paid),
       "Status": e.status, "Out in gameweek": e.out_gameweek ?? "", "Out because": e.out_reason ?? "", "Paid at": dt(e.paid_at) }));
+    const buybacks = (d.buybacks || []).map((k) => ({
+      "Game": gn[k.game_id], "Player": pn[k.player_id], "Back in for gameweek": k.gameweek, "Fee": Number(k.fee), "Paid": yn(k.paid),
+      "Paid at": dt(k.paid_at), "Bought back at": dt(k.created_at), "Out in gameweek": k.prev_out_gameweek ?? "", "Out because": k.prev_out_reason ?? "" }))
+      .sort((a, b) => a.Game.localeCompare(b.Game) || a["Back in for gameweek"] - b["Back in for gameweek"] || a.Player.localeCompare(b.Player));
     const picks = d.picks.map((p) => ({ "Game": gn[p.game_id], "Gameweek": p.gameweek, "Player": pn[p.player_id], "Team": tn(p.team_id), "Result": p.outcome, "Cycle": p.cycle }))
       .sort((a, b) => a.Game.localeCompare(b.Game) || a.Gameweek - b.Gameweek || a.Player.localeCompare(b.Player));
     const fixtures = d.fixtures.map((f) => ({ "Gameweek": f.gameweek, "Kick-off (UK)": f.kickoff ? dt(f.kickoff) : "Time to be confirmed", "Home": tn(f.home_team_id), "Away": tn(f.away_team_id),
@@ -1111,10 +1117,11 @@ async function exportXlsx() {
     const add = (name, rows, headers) => X.utils.book_append_sheet(wb, sheet(rows, headers), name);
     add("Games", games, ["Game", "Status", "Start gameweek", "Current gameweek", "New player fee", "Renewal fee", "Rolled in", "Total pot", "Winner's pot", CLUB_LABEL]);
     add("Entries", entries, ["Game", "Player", "Type", "Fee due", "Paid", "Status", "Out in gameweek", "Out because", "Paid at"]);
+    add("Buy-backs", buybacks, ["Game", "Player", "Back in for gameweek", "Fee", "Paid", "Paid at", "Bought back at", "Out in gameweek", "Out because"]);
     add("Picks", picks, ["Game", "Gameweek", "Player", "Team", "Result", "Cycle"]);
     add("Fixtures", fixtures, ["Gameweek", "Kick-off (UK)", "Home", "Away", "Status", "Score"]);
     add("Admin log", audit, ["When (UK)", "Action", "Detail"]);
-    X.writeFile(wb, "Knights-LMS-backup-" + new Date().toISOString().slice(0, 10) + ".xlsx");
+    X.writeFile(wb, "LMS-backup-" + backupDate() + ".xlsx");
     toast("Excel file downloaded.");
   } catch (e) { toast(friendly(e)); }
 }
@@ -1301,7 +1308,7 @@ document.addEventListener("click", async (ev) => {
     if (r.error) return toast(friendly(r.error));
     const blob = new Blob([JSON.stringify(r.data, null, 2)], { type: "application/json" });
     const link = document.createElement("a"); link.href = URL.createObjectURL(blob);
-    link.download = "knights-lms-backup-" + new Date().toISOString().slice(0, 10) + ".json"; link.click();
+    link.download = "LMS-backup-" + backupDate() + ".json"; link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 4000);
   }
   else if (a === "signout") { await doSignOut(); }
