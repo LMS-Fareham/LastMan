@@ -378,7 +378,7 @@ function pickList() {
   const rows = S.avail.map((t) => `<button class="team ${S.sel === t.team_id ? "sel" : ""}" data-act="sel" data-id="${t.team_id}">
     ${badge(t.team_id)}<div><b>${esc(t.team_name)}</b><span>${t.is_home ? "Home" : "Away"} v ${esc(t.opponent_name)} · ${esc(when(t.kickoff))}</span></div></button>`).join("");
   return `<h3 style="margin:6px 2px 10px">${mine ? "Change your pick" : "Choose your team to win"}</h3>${rows}
-    <p class="muted small" style="margin:4px 2px 14px">Teams you have already used do not appear. Nobody else can see your pick until the deadline.</p>`;
+    <p class="muted small" style="margin:4px 2px 14px">Tap your chosen team again to remove it. Teams you have already used do not appear. Nobody else can see your pick until the deadline.</p>`;
 }
 
 function saveBar() {
@@ -414,9 +414,7 @@ function leftCard() {
 function payButton(fee) {
   const pay = PAY_URL ? `<a class="btn" style="margin-top:12px" href="${esc(PAY_URL)}" target="_blank" rel="noopener">Pay ${gbp(fee)} on Collctiv</a>
     <p class="muted small" style="margin:8px 0 0">Enter ${gbp(fee)} and use the same name as your display name here. You are marked as paid once the organiser has seen the payment.</p>` : "";
-  const msg = "Hi " + ORGANISER_NAME + ", I'd like to join Fareham Knights Last Man Standing but I can't pay through the link. Could you send me the bank details to pay " + gbp(fee) + ", please? My name in the app is " + (S.profile ? S.profile.display_name : "") + ".";
-  const bank = S.orgWa ? `<a class="link" style="margin-top:6px" href="https://wa.me/${esc(S.orgWa)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Can't use the link? Ask for bank details on WhatsApp</a>` : "";
-  return pay + bank;
+  return pay;
 }
 
 function introHero() {
@@ -501,7 +499,7 @@ function viewWeek() {
   } else if (e.status === "held") {
     body = `<div class="card"><h3>Your entry is held</h3><p class="muted" style="margin:0">${e.paid ? "You paid, but this game started before it could include you. Your payment carries into the next game automatically." : "This game started before your payment was received. If you pay the organiser, it will carry into the next game."}</p></div>`;
   } else if (!e.paid) {
-    body = `<div class="card red"><h3>Payment due</h3><p style="margin:0">Please pay <b>${gbp(e.fee_due)}</b>. You can choose your team now, but it only counts once the organiser has marked you as paid, and that must happen before the first deadline.</p>${payButton(e.fee_due)}</div>${costNote()}${heroCard()}${deadlineCard()}${pickList()}${leftCard()}`;
+    body = `<div class="card red"><h3>Payment due</h3><p style="margin:0">Please pay <b>${gbp(e.fee_due)}</b> before the first deadline below. You can choose your team now, but it only counts once the organiser has marked you as paid.</p>${payButton(e.fee_due)}</div>${costNote()}${heroCard()}${deadlineCard()}${pickList()}${leftCard()}`;
   } else if (e.status === "out") {
     const mine = myPickNow();
     body = `<div class="card"><h3>You are out</h3><p style="margin:0">Out in gameweek ${e.out_gameweek}: ${esc(REASON[e.out_reason] || "")}. You can still follow the game on the Players tab.</p></div>${leftCard()}`;
@@ -996,6 +994,13 @@ async function savePick() {
   await refresh();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
+async function clearPick() {
+  if (S.busy) return; S.busy = true; render();
+  const r = await sb.rpc("clear_my_pick", { p_game: S.game.id });
+  S.busy = false; S.sel = null;
+  if (r.error) toast(friendly(r.error)); else toast("Pick removed. Choose a team before the deadline or you will be out.");
+  await refresh();
+}
 async function joinGame() {
   if (S.busy) return; S.busy = true; render();
   const r = await sb.rpc("join_game"); S.busy = false;
@@ -1018,7 +1023,12 @@ document.addEventListener("click", async (ev) => {
       else alert("Gameweek " + d.gameweek + ", " + d.slot + " reminder.\n" + d.players_needing_reminder + " player(s) still need to pick; " + d.would_send_to + " have reminders switched on (" + d.devices + " device(s)).\n\nExample:\n" + (d.samples[0] ? d.samples[0].body : "none"));
     } catch (e) { toast(e.message); }
   }
-  else if (a === "sel") { S.sel = Number(b.dataset.id); render(); }
+  else if (a === "sel") {
+    const id = Number(b.dataset.id); const mine = myPickNow();
+    if (S.sel !== id) { S.sel = id; render(); }
+    else if (mine && mine.team_id === id) clearPick();
+    else { S.sel = mine ? mine.team_id : null; render(); }
+  }
   else if (a === "savepick") savePick();
   else if (a === "join") joinGame();
   else if (a === "refresh") { toast("Refreshing..."); await refresh(); }
