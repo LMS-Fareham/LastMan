@@ -207,7 +207,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
 const S = {
   session: null, profile: null, tab: "week", authMode: "signin", loading: true, loadError: "",
   games: [], game: null, teams: [], teamName: {}, names: {}, entries: [], myEntries: [], picks: [],
-  gw: null, fixtures: [], avail: [], money: null, moneyBy: {}, winnersBy: {}, sel: null, busy: false, phone: undefined, orgWa: ""
+  gw: null, fixtures: [], avail: [], money: null, moneyBy: {}, winnersBy: {}, myBuybacks: [], sel: null, busy: false, phone: undefined, orgWa: ""
 };
 
 /* ---------- helpers ---------- */
@@ -285,6 +285,8 @@ async function loadData() {
         return kx - ky || x.team_name.localeCompare(y.team_name);
       });
     }
+    const bb = await sb.from("buybacks").select("*").eq("game_id", g.id).eq("player_id", id);
+    S.myBuybacks = bb.error ? [] : (bb.data || []);
     const monies = await Promise.all(S.games.map((x) => sb.rpc("game_money", { p_game: x.id })));
     monies.forEach((r, i) => { if (!r.error && r.data && r.data[0]) S.moneyBy[S.games[i].id] = r.data[0]; });
     S.money = S.moneyBy[g.id] || null;
@@ -369,6 +371,14 @@ function oppFor(teamId) {
   const home = f.home_team_id === teamId;
   return { home, opp: S.teamName[home ? f.away_team_id : f.home_team_id], kickoff: f.kickoff };
 }
+
+// Buy-backs: out in the first 2 gameweeks, and the next deadline has not passed.
+function canBuyBack() {
+  const g = S.game, e = myEntry();
+  return !!(g && e && g.status === "running" && e.paid && e.status === "out" && e.out_gameweek === g.current_gameweek - 1
+    && e.out_gameweek <= g.start_gameweek + 1 && deadline() && !passed());
+}
+const pendingBuyBack = () => S.game ? S.myBuybacks.find((b) => b.gameweek === S.game.current_gameweek && !b.paid) : null;
 
 function deadlineCard() {
   const d = deadline();
@@ -595,12 +605,15 @@ function viewWeek() {
     body = `<div class="card red"><h3>Payment due</h3><p style="margin:0">Please pay <b>${gbp(e.fee_due)}</b> before the first deadline below. You can choose your team now, but it only counts once the organiser has marked you as paid.</p>${payButton(e.fee_due)}</div>${costNote()}${heroCard()}${deadlineCard()}${pickList()}${leftCard()}`;
   } else if (e.status === "out") {
     const mine = myPickNow();
-    body = `<div class="card"><h3>You are out</h3><p style="margin:0">Out in gameweek ${e.out_gameweek}: ${esc(REASON[e.out_reason] || "")}. You can still follow the game on the Players tab.</p></div>${leftCard()}${historyCard()}`;
+    const bbCard = canBuyBack() ? `<div class="card red"><h3>Want back in?</h3><p style="margin:0 0 10px">Buy back in for <b>${gbp(e.fee_due)}</b>, what you paid to enter. Do it before ${esc(when(S.gw.deadline))}. Teams you have used stay used.</p><button class="btn" data-act="buyback" data-fee="${esc(e.fee_due)}" ${S.busy ? "disabled" : ""}>Buy back in for ${gbp(e.fee_due)}</button></div>` : "";
+    body = `${bbCard}<div class="card"><h3>You are out</h3><p style="margin:0">Out in gameweek ${e.out_gameweek}: ${esc(REASON[e.out_reason] || "")}. You can still follow the game on the Players tab.</p></div>${leftCard()}${historyCard()}`;
   } else if (e.status === "winner") {
     body = `<div class="card red"><h3>You won</h3><p style="margin:0">Congratulations. The organiser will arrange your prize.</p></div>`;
   } else {
     const waiting = g.status === "entries_open" ? `<p class="muted small" style="margin:0 2px 14px">The game starts once the first deadline passes, as long as at least ${g.min_entrants} players have paid. You can make your pick now.</p>` : "";
-    body = `${heroCard()}${pickResultCard()}${deadlineCard()}${pickList()}${leftCard()}${historyCard()}${waiting}`;
+    const pb = pendingBuyBack();
+    const pbCard = pb && !passed() ? `<div class="card red"><h3>Buy-back payment due</h3><p style="margin:0">Please pay <b>${gbp(pb.fee)}</b> before the deadline below. You can pick now, but you are only back in once the organiser has marked you as paid.</p>${payButton(pb.fee)}</div>` : "";
+    body = `${pbCard}${heroCard()}${pickResultCard()}${deadlineCard()}${pickList()}${leftCard()}${historyCard()}${waiting}`;
   }
   return head + promoCard() + phoneBanner + body + shareCard();
 }
@@ -661,18 +674,18 @@ function viewRules() {
     <p>The first kick-off of the gameweek, UK time. That's the Friday kick-off if there is a Friday match. Other players' picks stay hidden until then. There's no WhatsApp group, so check the app before each deadline.</p>
     <h3>One use per team</h3>
     <p>You can't pick a team twice. Used teams disappear from your list. After all 20, the list resets.</p>
-    <h3>No buy-backs</h3>
-    <p>Once you're out, you're out. If the pot rolls over, you can re-enter the next game.</p>
+    <h3>Buy-backs</h3>
+    <p>If you're knocked out in the first 2 gameweeks, you can buy back in before the next deadline for what you paid to enter. You can do it each time you go out in those 2 weeks. Used teams stay used. It counts once the organiser has marked you paid. After that, once you're out you're out.</p>
     <h3>Blank gameweeks</h3>
     <p>A team with no match that week isn't on your list, and stays available for later.</p>
     <h3>Postponed matches</h3>
     <p>Your pick is void, you stay in, and the team goes back on your list.</p>
     <h3>Winning</h3>
-    <p>The last player standing wins. If several are left after gameweek 38, they share the pot. If everyone goes out in the same week, the pot rolls over. Players re-enter for \u00a35 and new players pay \u00a315, then \u00a320, and so on.</p>
+    <p>The last player standing wins, but a game can't finish until the first 2 gameweeks are done. If several are left after gameweek 38, they share the pot. After the first 2 gameweeks, if everyone goes out in the same week, the pot rolls over. Players re-enter for \u00a35 and new players pay \u00a315, then \u00a320, and so on.</p>
     <h3>Starting</h3>
     <p>A game needs 2 paid players. You can pick as soon as you join, but it only counts once you're marked as paid, before the first deadline. Unpaid entries are held and carry into the next game.</p>
     <h3>The money</h3>
-    <p>\u00a310 entry. 75% goes to the winner and 25% to the Fareham Knights U10s, with nothing taken for running costs. Collctiv's optional admin fee doesn't go to the pot. The Pot tab shows the split.</p>
+    <p>\u00a310 entry. 75% goes to the winner and 25% to the Fareham Knights U10s, with nothing taken for running costs. Buy-backs go into the pot. Collctiv's optional admin fee doesn't go to the pot. The Pot tab shows the split.</p>
     <h3>Reminders (optional)</h3>
     <p>Add the app to your Home Screen and turn on reminders in Profile. You'll get a nudge 24 and 3 hours before the deadline, but never between 9pm and 8am. Reminders are a courtesy, so check the deadline yourself.</p>
     ${homeSteps()}
@@ -776,7 +789,7 @@ function pushCard() {
 }
 
 /* ---------- admin ---------- */
-const ADM = { sec: "now", players: [], gws: [], gw: null, fx: [], edit: null, log: [], nlog: [], picks: [], contacts: {}, prev: null, nextFx: null, push: {} };
+const ADM = { sec: "now", players: [], gws: [], gw: null, fx: [], edit: null, log: [], nlog: [], picks: [], contacts: {}, prev: null, nextFx: null, push: {}, bb: [] };
 const STATUS_LABEL = { entries_open: "Entries open", running: "Running", finished: "Finished", rolled_over: "Rolled over" };
 
 function ukOffsetMs(ts) {
@@ -812,6 +825,7 @@ async function admLoad() {
   ADM.players = r[0].data || []; ADM.gws = r[1].data || []; ADM.log = r[2].data || [];
   const nl = await sb.rpc("admin_notification_log"); ADM.nlog = nl.error ? [] : (nl.data || []);
   const pk = await sb.rpc("admin_pick_status"); ADM.picks = pk.error ? [] : (pk.data || []);
+  const bq = await sb.rpc("admin_buybacks"); ADM.bb = bq.error ? [] : (bq.data || []);
   const ps = await sb.rpc("admin_push_status"); ADM.push = ps.error ? null : Object.fromEntries((ps.data || []).map((x) => [x.player_id, x.devices]));
   const ct = await sb.rpc("admin_contacts"); ADM.contacts = ct.error ? {} : Object.fromEntries((ct.data || []).map((c) => [c.player_id, c.phone]));
   if (ADM.gw == null) ADM.gw = S.game ? S.game.current_gameweek : 16;
@@ -850,9 +864,9 @@ function admPlayers() {
   }).join("");
   const pl = ps.filter((p) => p.player_id !== uid() && p.entry_id && p.entry_status !== "held");
   const pushOn = ADM.push ? pl.filter((p) => ADM.push[p.player_id]).length : 0;
-  const collected = ps.filter((p) => p.entry_id && p.paid && p.entry_status !== "held").reduce((t, p) => t + Number(p.fee_due || 0), 0);
+  const collected = ps.filter((p) => p.entry_id && p.paid && p.entry_status !== "held").reduce((t, p) => t + Number(p.fee_due || 0), 0) + ADM.bb.filter((k) => k.paid).reduce((t, k) => t + Number(k.fee), 0);
   return `<div class="card"><div class="row"><b>${paid} paid</b><b style="color:${awaiting ? "var(--coral)" : "var(--muted)"}">${awaiting} awaiting payment</b></div>${ADM.push ? `<div class="small" style="margin-top:6px"><b>${pushOn} of ${pl.length}</b> players have reminders on</div>` : ""}<div class="muted small" style="margin-top:4px">${g ? "Minimum " + g.min_entrants + " paid players to start. Unpaid players are listed first." : "No game yet."}</div>
-    ${g ? `<div class="stat" style="margin-top:8px"><span>Entry fees marked paid</span><b>${gbp(collected)}</b></div><p class="muted small" style="margin:0">Check this against Collctiv.${Number(g.pot_carried_in) > 0 ? " The pot also includes " + gbp(g.pot_carried_in) + " carried in from the last game." : ""} If Collctiv shows more, someone has paid and is not marked yet.</p>` : ""}</div>
+    ${g ? `<div class="stat" style="margin-top:8px"><span>Fees marked paid (entries and buy-backs)</span><b>${gbp(collected)}</b></div><p class="muted small" style="margin:0">Check this against Collctiv.${Number(g.pot_carried_in) > 0 ? " The pot also includes " + gbp(g.pot_carried_in) + " carried in from the last game." : ""} If Collctiv shows more, someone has paid and is not marked yet.</p>` : ""}</div>
     <div class="card" style="padding:4px 16px">${rows || `<p class="muted" style="padding:12px 0;margin:0">No players yet.</p>`}</div>
     <p class="muted small">Players join themselves in the app. You mark them as paid once you have seen their payment.</p>`;
 }
@@ -891,6 +905,18 @@ function admAwaiting() {
   if (!w.length) return `<div class="card"><h3>Payments</h3><p class="muted small" style="margin:0">Everyone who has joined has paid.</p></div>`;
   return `<div class="card"><h3>Waiting for payment (${w.length})</h3>${w.map((p) => `<div class="rp"><div><b>${esc(p.display_name)}</b><div class="muted small">${gbp(p.fee_due)} ${esc(p.entry_type)}</div></div>
     <div style="margin-left:auto;display:flex;gap:6px">${ADM.contacts[p.player_id] ? `<a class="sbtn on" target="_blank" rel="noopener" href="${esc(waLink(ADM.contacts[p.player_id], payMsg(p.display_name, p.fee_due)))}">Chase</a>` : ""}<button class="sbtn" data-act="admpaid" data-id="${p.entry_id}" data-paid="0">Mark paid</button></div></div>`).join("")}</div>`;
+}
+
+function admBuybacks() {
+  const g = S.game; if (!g || g.status !== "running") return "";
+  const cur = ADM.bb.filter((k) => k.gameweek === g.current_gameweek);
+  if (!cur.length) return "";
+  const row = (k) => { const ph = ADM.contacts[k.player_id];
+    const msg = "Hi " + fnameOf(k.display_name) + ", it's " + fnameOf(S.profile && S.profile.display_name) + ". Your " + gbp(k.fee) + " buy-back isn't paid yet: " + PAY_URL + " It counts once I've seen it, before the deadline.";
+    return `<div class="rp"><div style="min-width:0"><b>${esc(k.display_name)}</b><div class="muted small">${gbp(k.fee)} buy-back</div></div>
+      <div style="margin-left:auto;display:flex;gap:6px">${!k.paid && ph ? `<a class="sbtn on" target="_blank" rel="noopener" href="${esc(waLink(ph, msg))}">Chase</a>` : ""}<button class="sbtn ${k.paid ? "on" : ""}" data-act="admbbpaid" data-id="${k.id}" data-paid="${k.paid ? 1 : 0}">${k.paid ? "Paid" : "Mark paid"}</button></div></div>`; };
+  const un = cur.filter((k) => !k.paid).length;
+  return `<div class="card"><h3>Buy-backs for gameweek ${g.current_gameweek}${un ? " (" + un + " unpaid)" : ""}</h3><p class="muted small">A buy-back that is not marked paid by the deadline means the player is out.</p>${cur.map(row).join("")}</div>`;
 }
 
 function admPickBlock() {
@@ -999,7 +1025,7 @@ function admNow() {
       : `<div class="card"><p>Delaying moves the game to gameweek ${g.start_gameweek + 1} and clears any picks made for this one. Players who pay in the meantime are included.</p><button class="btn" data-act="admdelay">Delay start by one gameweek</button></div>`;
   } else if (!pass) {
     title = "Picks open"; sub = "Gameweek " + g.current_gameweek + " closes " + (dl ? when(dl) : "once kick-off times are set") + ".";
-    body = admFxWarn() + admPickBlock();
+    body = admFxWarn() + admBuybacks() + admPickBlock();
   } else {
     title = scheduled ? "Enter results" : "Ready to settle";
     sub = scheduled ? scheduled + " match" + (scheduled === 1 ? "" : "es") + " still need a score." : "Every match has a result. Settle to move the game on.";
@@ -1180,6 +1206,14 @@ document.addEventListener("click", async (ev) => {
     else if (mine && mine.team_id === id) clearPick();
     else { S.sel = mine ? mine.team_id : null; render(); }
   }
+  else if (a === "buyback") {
+    if (S.busy) return;
+    if (!confirm("Buy back in for " + gbp(b.dataset.fee) + "? You will then need to pay it before the deadline.")) return;
+    S.busy = true; render();
+    const r = await sb.rpc("buy_back", { p_game: S.game.id }); S.busy = false;
+    if (r.error) toast(friendly(r.error)); else toast("You are back in. Please pay " + gbp(r.data) + ".");
+    await refresh();
+  }
   else if (a === "savepick") savePick();
   else if (a === "join") joinGame();
   else if (a === "refresh") { toast("Refreshing..."); await refresh(); }
@@ -1187,6 +1221,7 @@ document.addEventListener("click", async (ev) => {
   else if (a === "admin") { S.tab = "admin"; ADM.sec = "now"; render(); try { await admLoad(); } catch (e) { toast(friendly(e)); } render(); window.scrollTo(0, 0); }
   else if (a === "admsec") { ADM.sec = b.dataset.id; ADM.edit = null; render(); }
   else if (a === "admpaid") { const was = b.dataset.paid === "1"; admRun(() => sb.rpc("admin_set_paid", { p_entry: Number(b.dataset.id), p_paid: !was }), was ? "Marked unpaid" : "Marked paid"); }
+  else if (a === "admbbpaid") { const was = b.dataset.paid === "1"; admRun(() => sb.rpc("admin_set_buyback_paid", { p_id: Number(b.dataset.id), p_paid: !was }), was ? "Marked unpaid" : "Buy-back marked paid"); }
   else if (a === "admstart") { if (confirm("Start the game now? Anyone who has not paid will be held.")) admRun(() => sb.rpc("admin_start_game", { p_game: S.game.id }), "Game started"); }
   else if (a === "admdelay") { if (confirm("Delay the start by one gameweek? Any picks made for this gameweek will be cleared.")) admRun(() => sb.rpc("admin_delay_game_start", { p_game: S.game.id }), "Start delayed"); }
   else if (a === "admfxgo") { ADM.gw = Number(b.dataset.id); ADM.edit = null; ADM.sec = "fixtures"; try { await admLoadFixtures(); } catch (e) { toast(friendly(e)); } render(); window.scrollTo(0, 0); }
