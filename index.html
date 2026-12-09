@@ -431,7 +431,8 @@ function leftCard() {
 
 function payButton(fee) {
   const pay = PAY_URL ? `<a class="btn" style="margin-top:12px" href="${esc(PAY_URL)}" target="_blank" rel="noopener">Pay ${gbp(fee)} on Collctiv</a>
-    <p class="muted small" style="margin:8px 0 0">Enter ${gbp(fee)} and use the same name as your display name here. You are marked as paid once the organiser has seen the payment.</p>` : "";
+    <p class="muted small" style="margin:8px 0 0">Enter ${gbp(fee)} and use the same name as your display name here. You are marked as paid once the organiser has seen the payment.</p>
+    <div class="msg ok" style="margin:10px 0 0"><b>Optional admin fee:</b> Collctiv adds an optional admin fee at checkout, in a drop down. It goes to Collctiv, not the pot, and you can choose not to pay it. Check it before you confirm.</div>` : "";
   return pay;
 }
 
@@ -609,6 +610,7 @@ function viewRules() {
       <li>You can join and choose your team straight away. Your pick only counts if the organiser has marked you as paid before the first deadline. If you have not paid by then, your entry is held and your pick is removed.</li></ul>
     <h3>The money</h3><ul>
       <li>Entry for a first game is £10. 75% of the pot goes to the winner.</li>
+      <li>You pay through Collctiv. Collctiv adds an optional admin fee at checkout in a drop down. It goes to Collctiv, not the pot, and you can choose not to pay it.</li>
       <li>The other 25% goes to the Fareham Knights U10 football team. Nothing is taken for running the game.</li>
       <li>The split for the current game is always shown on the Pot tab.</li></ul>
     <h3>Reminders (optional)</h3>
@@ -775,7 +777,7 @@ function admPlayers() {
   const order = (p) => (p.entry_id && !p.paid && p.entry_status !== "held" ? 0 : p.entry_id ? 1 : 2);
   const rows = ps.filter((p) => p.player_id !== uid() || p.entry_id).sort((a, b) => order(a) - order(b)).map((p) => {
     const canToggle = p.entry_id && ((g && g.status === "entries_open") || p.entry_status === "held");
-    const right = !p.entry_id ? `<span class="muted small">Not joined</span>`
+    const right = !p.entry_id ? (g && g.status === "entries_open" && ADM.contacts[p.player_id] && p.player_id !== uid() ? `<a class="sbtn on" target="_blank" rel="noopener" href="${esc(waLink(ADM.contacts[p.player_id], joinMsg(p.display_name)))}">Nudge to join</a>` : `<span class="muted small">Not joined</span>`)
       : canToggle ? `<button class="sbtn ${p.paid ? "on" : ""}" data-act="admpaid" data-id="${p.entry_id}" data-paid="${p.paid ? 1 : 0}">${p.paid ? "Paid" : "Mark paid"}</button>`
       : `<span class="chip ${p.paid ? "alive" : ""}">${p.paid ? "Paid" : "Unpaid"}</span>`;
     const sub = [p.email, ADM.contacts[p.player_id] || "no mobile number", p.entry_id ? gbp(p.fee_due) + " " + p.entry_type : "", p.held_paid && !p.entry_id ? "Paid earlier, carries into the next game" : ""].filter(Boolean).join(" · ");
@@ -791,8 +793,23 @@ function admPlayers() {
     <p class="muted small">Players join themselves in the app. You mark them as paid once you have seen their payment.</p>`;
 }
 
+function joinMsg(name) {
+  const g = S.game; const dl = S.gw && S.gw.deadline ? when(S.gw.deadline) : "";
+  return "Hi " + fnameOf(name) + ", it's " + fnameOf(S.profile && S.profile.display_name) + " from Fareham Knights Last Man Standing. You've signed up but haven't joined the game yet. Open the app and tap Join (it takes one tap), then choose your team" + (dl ? ". First picks close " + dl : "") + ". Entry is " + gbp(g.entry_fee) + ", paid here: " + PAY_URL + " Collctiv adds an optional admin fee in a drop down at checkout. It goes to Collctiv, not the pot, so you can choose not to pay it. " + APP_URL;
+}
+function admNotJoined() {
+  const g = S.game;
+  if (!g || g.status !== "entries_open") return "";
+  const w = ADM.players.filter((p) => !p.entry_id && p.player_id !== uid());
+  if (!w.length) return "";
+  return `<div class="card"><h3>Signed up, not joined (${w.length})</h3><p class="muted small">These players have an account but are not in the game yet.</p>${w.map((p) => {
+    const ph = ADM.contacts[p.player_id];
+    return `<div class="rp"><div style="min-width:0"><b>${esc(p.display_name)}</b><div class="muted small">${ph ? esc(ph) : "No mobile number saved"}</div></div>
+      <div style="margin-left:auto">${ph ? `<a class="sbtn on" target="_blank" rel="noopener" href="${esc(waLink(ph, joinMsg(p.display_name)))}">Nudge</a>` : ""}</div></div>`;
+  }).join("")}</div>`;
+}
 function payMsg(name, fee) {
-  return "Hi " + fnameOf(name) + ", it's " + fnameOf(S.profile && S.profile.display_name) + " from Fareham Knights Last Man Standing. Your entry is still waiting for payment (" + gbp(fee) + "). You can pay here: " + PAY_URL + " Your pick only counts once you are marked as paid, before the first deadline.";
+  return "Hi " + fnameOf(name) + ", it's " + fnameOf(S.profile && S.profile.display_name) + " from Fareham Knights Last Man Standing. Your entry is still waiting for payment (" + gbp(fee) + "). You can pay here: " + PAY_URL + " Collctiv adds an optional admin fee in a drop down at checkout. It goes to Collctiv, not the pot, so you can choose not to pay it. Your pick only counts once you are marked as paid, before the first deadline.";
 }
 function admPayouts() {
   const done = S.games.filter((x) => x.status === "finished");
@@ -822,7 +839,7 @@ function admPickBlock() {
   const me = fnameOf(S.profile && S.profile.display_name);
   const list = todo.map((r) => {
     const ph = ADM.contacts[r.player_id]; const nm = nameOf(r.player_id);
-    const msg = "Hi " + fnameOf(nm) + ", it's " + me + " from Fareham Knights Last Man Standing. You haven't made your gameweek " + g.current_gameweek + " pick yet" + (dl ? " and picks close " + dl : "") + ". Please get it in here: " + APP_URL + (unpaidTag(r.player_id) ? " You also still need to pay (" + PAY_URL + "), as your pick only counts once you are marked as paid." : "");
+    const msg = "Hi " + fnameOf(nm) + ", it's " + me + " from Fareham Knights Last Man Standing. You haven't made your gameweek " + g.current_gameweek + " pick yet" + (dl ? " and picks close " + dl : "") + ". Please get it in here: " + APP_URL + (unpaidTag(r.player_id) ? " You also still need to pay (" + PAY_URL + "), as your pick only counts once you are marked as paid. Collctiv's admin fee is optional, so you can choose not to pay it." : "");
     return `<div class="rp"><div style="min-width:0"><b>${esc(nm)}</b>${esc(unpaidTag(r.player_id))}<div class="muted small">${ph ? esc(ph) : "No mobile number saved"}</div></div>
       <div style="margin-left:auto">${ph ? `<a class="sbtn on" href="${esc(waLink(ph, msg))}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</div></div>`;
   }).join("");
@@ -886,7 +903,7 @@ function admNow() {
   if (g.status === "entries_open" && !pass) {
     title = "Entries open";
     sub = dl ? paidN + " paid, " + ADM.players.filter((p) => p.entry_id && !p.paid && p.entry_status !== "held").length + " awaiting payment, " + g.min_entrants + " needed to start. First deadline " + when(dl) + "." : "Kick-off times are not set yet. Add them on the Fixtures tab.";
-    body = admAwaiting() + admPickBlock();
+    body = admAwaiting() + admNotJoined() + admPickBlock();
   } else if (g.status === "entries_open") {
     const ok = paidN >= g.min_entrants;
     title = ok ? "Ready to start" : "Not enough players"; sub = paidN + " paid, " + g.min_entrants + " needed.";
