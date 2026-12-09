@@ -161,7 +161,7 @@ const CLUB_LABEL = "Fareham Knights";
 const VAPID_PUBLIC_KEY = "BFdb9-qfau_TbA4ccZB4G2pzeaUfuf8dBYj3TsTHTtdWbtQwwaxkwLYTW0gO1ogeIUS5xm3i3IWB6urQIAsdvBY";
 // The slug of the reminders Edge Function, as shown in its Endpoint URL in Supabase.
 const NOTIFY_FN = "bright-responder";
-const APP_URL = "https://lms-fareham.github.io/lastman/";
+const APP_URL = "https://lms-fareham.github.io/LastMan/";
 const ORGANISER_NAME = "Ant";
 const ORGANISER_FULL = "Ant James";
 const ORGANISER_WA = "447889907918";
@@ -312,7 +312,7 @@ function viewAuth() {
   const fwd = "https://wa.me/" + ORGANISER_WA + "?text=" + encodeURIComponent("Hi " + ORGANISER_NAME + ", I've forgotten my password for Fareham Knights Last Man Standing. Could you set me a new one, please? My name in the app is ");
   return `<div class="auth">
     <div class="brand"><img src="icon-192.png" alt=""><h1>Fareham Knights<br>Last Man Standing</h1></div>
-    <div class="card"><p style="margin:0;font-weight:600">Premier League fixtures. One team per gameweek.</p>
+    <div class="card"><p style="margin:0;font-weight:600">Premier League fixtures.<br>One team per gameweek.</p>
       <p class="muted small" style="margin:8px 0 0">The winning pot is split: 75% to the winner, and 25% to the Fareham Knights U10 football team.</p></div>
     <h3 style="margin:18px 2px 8px">${su ? "New here? Create your account" : "Already signed up? Sign in"}</h3>
     <div id="authmsg"></div>
@@ -431,12 +431,18 @@ function introTiles() {
 const SHARE_TEXT = "I'm playing Fareham Knights Last Man Standing: pick one Premier League team a week, last one standing wins. 75% to the winner, 25% to the Fareham Knights U10 football team. Join here:";
 async function shareApp() {
   try {
-    if (navigator.share) { await navigator.share({ title: "Fareham Knights Last Man Standing", text: SHARE_TEXT, url: APP_URL }); return; }
+    if (navigator.share) { await navigator.share({ title: "Fareham Knights Last Man Standing", url: APP_URL }); return; }
   } catch (e) { if (e && e.name === "AbortError") return; }
   window.open("https://wa.me/?text=" + encodeURIComponent(SHARE_TEXT + " " + APP_URL), "_blank", "noopener");
 }
+async function copyLink() {
+  try { await navigator.clipboard.writeText(APP_URL); toast("Link copied"); return; } catch (e) {}
+  const t = document.createElement("textarea"); t.value = APP_URL; t.style.position = "fixed"; t.style.opacity = "0"; document.body.appendChild(t); t.select();
+  try { document.execCommand("copy"); toast("Link copied"); } catch (e) { toast(APP_URL); }
+  t.remove();
+}
 function shareCard() {
-  return `<div class="card center"><h3>Know someone who'd play?</h3><p class="muted small" style="margin:0 0 4px">Send the link to friends and family. Every entry helps the Fareham Knights U10s.</p><button class="btn" data-act="share">Share with friends</button></div>`;
+  return `<div class="card center"><h3>Know someone who'd play?</h3><p class="muted small" style="margin:0 0 4px">Send the link to friends and family. Every entry helps the Fareham Knights U10s.</p><button class="btn" data-act="share">Share with friends</button><button class="link" data-act="copylink">Copy link</button></div>`;
 }
 function costNote() {
   const g = S.game; const fee = Number(g.entry_fee), rn = Number(g.renewal_fee);
@@ -754,7 +760,7 @@ function admPlayers() {
     const unpaid = p.entry_id && !p.paid && p.entry_status !== "held";
     return `<div class="rp"${unpaid ? ` style="border-left:3px solid var(--coral);padding-left:10px"` : ""}><div style="min-width:0"><b>${esc(p.display_name)}</b>${unpaid ? ` <span class="chip" style="border-color:var(--coral);color:var(--coral)">Awaiting payment</span>` : p.entry_status ? ` <span class="chip ${p.entry_status}">${esc(p.entry_status)}</span>` : ""}
       <div class="muted small" style="overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div>
-      ${p.player_id !== uid() ? `<button class="link" style="text-align:left;padding:4px 0 0;font-size:13px" data-act="admreset" data-id="${esc(p.player_id)}" data-name="${esc(p.display_name)}">Reset password</button>` : ""}</div><div style="margin-left:auto">${right}</div></div>`;
+      ${p.player_id !== uid() ? `<div style="display:flex;gap:16px;flex-wrap:wrap"><button class="link" style="text-align:left;padding:4px 0 0;font-size:13px;width:auto" data-act="admreset" data-id="${esc(p.player_id)}" data-name="${esc(p.display_name)}">Reset password</button>${p.entry_id && g && g.status === "entries_open" ? `<button class="link" style="text-align:left;padding:4px 0 0;font-size:13px;width:auto;color:var(--coral)" data-act="admwithdraw" data-id="${p.entry_id}" data-name="${esc(p.display_name)}" data-paid="${p.paid ? 1 : 0}" data-fee="${esc(p.fee_due)}">Withdraw from game</button>` : ""}${!p.entry_id ? `<button class="link" style="text-align:left;padding:4px 0 0;font-size:13px;width:auto;color:var(--coral)" data-act="admdelplayer" data-id="${esc(p.player_id)}" data-name="${esc(p.display_name)}">Delete account</button>` : ""}</div>` : ""}</div><div style="margin-left:auto">${right}</div></div>`;
   }).join("");
   return `<div class="card"><div class="row"><b>${paid} paid</b><b style="color:${awaiting ? "var(--coral)" : "var(--muted)"}">${awaiting} awaiting payment</b></div><div class="muted small" style="margin-top:4px">${g ? "Minimum " + g.min_entrants + " paid players to start. Unpaid players are listed first." : "No game yet."}</div></div>
     <div class="card" style="padding:4px 16px">${rows || `<p class="muted" style="padding:12px 0;margin:0">No players yet.</p>`}</div>
@@ -1042,6 +1048,23 @@ document.addEventListener("click", async (ev) => {
     if (confirm("Settle gameweek " + S.game.current_gameweek + "? This marks the picks and puts players out. It cannot be undone."))
       admRun(() => sb.rpc("admin_settle_gameweek", { p_game: S.game.id }), (d) => d ? "Settled: " + d.alive + " still in (" + d.result.replace("_", " ") + ")" : "Settled");
   }
+  else if (a === "admwithdraw") {
+    const paid = b.dataset.paid === "1";
+    if (confirm("Withdraw " + b.dataset.name + " from this game? Their entry and any pick are removed." + (paid ? " They have paid " + gbp(b.dataset.fee) + ", so the pot drops and you will need to refund them yourself." : "") + " Their account stays and they can rejoin."))
+      admRun(() => sb.rpc("admin_withdraw_entry", { p_entry: Number(b.dataset.id) }), b.dataset.name + " withdrawn");
+  }
+  else if (a === "admdelplayer") {
+    if (!confirm("Delete " + b.dataset.name + "'s account completely? This cannot be undone. They would need to sign up again.")) return;
+    const r = await sb.functions.invoke("clever-service", { body: { action: "delete", player_id: b.dataset.id } });
+    if (r.error) {
+      let m = "Could not delete the account (" + (r.error.message || "no response") + ").";
+      try { const j = await r.error.context.json(); if (j && j.error) m = j.error; } catch (e) {}
+      return toast(m);
+    }
+    toast(b.dataset.name + " deleted");
+    try { await admLoad(); } catch (e) { toast(friendly(e)); }
+    render();
+  }
   else if (a === "admreset") {
     const name = b.dataset.name;
     const pw = prompt("New password for " + name + " (at least 8 characters). Tell them privately, and they can change it in Profile.");
@@ -1057,6 +1080,7 @@ document.addEventListener("click", async (ev) => {
   }
   else if (a === "admedit") { ADM.edit = Number(b.dataset.id); render(); }
   else if (a === "share") { shareApp(); }
+  else if (a === "copylink") { copyLink(); }
   else if (a === "admclearlog") {
     if (confirm("Clear the recent admin actions? One line will remain to show it was cleared."))
       admRun(() => sb.rpc("admin_clear_audit_log"), "Log cleared");
