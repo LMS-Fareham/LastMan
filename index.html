@@ -250,7 +250,7 @@ async function loadData() {
   S.names = Object.fromEntries(pr.data.map((p) => [p.id, p.display_name]));
   S.profile = pr.data.find((p) => p.id === id) || null;
   S.games = gm.data; S.game = gm.data[0] || null;
-  S.teams = tm.data; S.teamName = Object.fromEntries(tm.data.map((t) => [t.id, t.name]));
+  S.teams = tm.data; S.teamName = Object.fromEntries(tm.data.map((t) => [t.id, SHORT_NAME[t.id] || t.name]));
   S.myEntries = me.data;
   const [ph, ow] = await Promise.all([sb.rpc("get_my_phone"), sb.rpc("organiser_whatsapp")]);
   S.phone = ph.error ? undefined : (ph.data || null); S.orgWa = ow.error ? "" : (ow.data || "");
@@ -343,6 +343,8 @@ function viewAuth() {
   </div>`;
 }
 
+// Display only: the database keeps the full names.
+const SHORT_NAME = { 1: "Bournemouth", 5: "Brighton", 7: "Coventry", 11: "Hull", 12: "Ipswich", 13: "Leeds", 15: "Man City", 16: "Man Utd", 17: "Newcastle", 18: "Nott'm Forest", 20: "Tottenham" };
 function badge(id, size) {
   const t = TEAM_STYLE[id] || ["???", "#444", "#fff"];
   return `<i class="badge ${size || ""}" style="background:${t[1]};color:${t[2]}">${t[0]}</i>`;
@@ -423,7 +425,7 @@ function pickList() {
   if (!S.avail.length) return `<div class="card"><p class="muted" style="margin:0">No teams are available to pick right now.</p></div>`;
   const mine = myPickNow();
   const rows = fixtureLayout() || S.avail.map((t) => `<button class="team ${S.sel === t.team_id ? "sel" : ""}" data-act="sel" data-id="${t.team_id}">
-    ${badge(t.team_id)}<div><b>${esc(t.team_name)}</b><span>${t.is_home ? "Home" : "Away"} v ${esc(t.opponent_name)} · ${esc(when(t.kickoff))}</span></div></button>`).join("");
+    ${badge(t.team_id)}<div><b>${esc(S.teamName[t.team_id] || t.team_name)}</b><span>${t.is_home ? "Home" : "Away"} v ${esc(t.opponent_name)} · ${esc(when(t.kickoff))}</span></div></button>`).join("");
   return `<h3 style="margin:6px 2px 10px">${mine ? "Tap another team to change your pick" : "Tap the team you think will win"}</h3>${rows}
     <p class="muted small" style="margin:4px 2px 14px">Tap your chosen team again to remove it. Greyed teams are already used. Nobody else can see your pick until the deadline.</p>`;
 }
