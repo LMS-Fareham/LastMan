@@ -293,6 +293,7 @@ async function refresh(silent) {
   try {
     S.loadError = "";
     await loadData();
+    if (!S.push) pushState();
   } catch (e) {
     const m = (e && e.message) || "";
     if (/jwt|token/i.test(m)) { await sb.auth.signOut(); return; }
@@ -530,6 +531,26 @@ function fixturesPreview(title) {
   return `<div class="card"><h3>${esc(title)}</h3>${html}</div>`;
 }
 
+// One-time prompts: add to Home Screen, then turn on reminders. Remembered per device.
+const promoSeen = (k) => { try { return localStorage.getItem("lms-promo-" + k) === "1"; } catch (e) { return false; } };
+const promoSet = (k) => { try { localStorage.setItem("lms-promo-" + k, "1"); } catch (e) {} };
+let deferredInstall = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; if (S.session) render(); });
+function promoCard() {
+  const st = S.push; if (!st || !S.game || !["entries_open", "running"].includes(S.game.status)) return "";
+  const mobile = isIOS || /Android/i.test(navigator.userAgent);
+  if (!isStandalone()) {
+    if (!mobile || promoSeen("home")) return "";
+    return `<div class="card red"><h3>Get more from the app</h3><p style="margin:0 0 10px">Add it to your Home Screen for pick reminders and results.</p>
+      ${deferredInstall ? `<button class="btn" data-act="promoinstall" style="margin-bottom:10px">Add to Home Screen</button>` : ""}
+      <div class="two"><button class="sbtn on" data-act="promohow">${S.promoHow ? "Hide steps" : "Show me how"}</button><button class="sbtn" data-act="promono" data-id="home">Not now</button></div>
+      ${S.promoHow ? `<div style="margin-top:8px">${homeSteps()}</div>` : ""}</div>`;
+  }
+  if (promoSeen("push") || !st.supported || !st.configured || st.perm !== "default" || st.on) return "";
+  return `<div class="card red"><h3>Turn on reminders</h3><p style="margin:0 0 10px">Get a nudge before the deadline if you have not picked.</p>
+    <div class="two"><button class="sbtn on" data-act="pushon">Turn on</button><button class="sbtn" data-act="promono" data-id="push">Not now</button></div></div>`;
+}
+
 function viewWeek() {
   const g = S.game;
   if (S.loadError) return `<div class="msg err">${esc(S.loadError)}</div>`;
@@ -538,7 +559,7 @@ function viewWeek() {
   const head = `<div class="row" style="margin-bottom:8px"><h2 style="margin:0">${esc(gname(g))}</h2>
     <span class="chip">${{ entries_open: "Entries open", running: "Running", finished: "Finished", rolled_over: "Rolled over" }[g.status]}</span></div>`;
   if (S.profile && S.profile.is_admin) {
-    return head + `<div class="card red"><h3>You are the organiser</h3><p style="margin:0">Admin accounts run the game and do not play, so there is nothing to pay or pick here. Everything you need is in Admin tools.</p>
+    return head + `${promoCard()}<div class="card red"><h3>You are the organiser</h3><p style="margin:0">Admin accounts run the game and do not play, so there is nothing to pay or pick here. Everything you need is in Admin tools.</p>
       <button class="btn" style="margin-top:12px" data-act="admin">Open Admin tools</button></div>${["entries_open", "running"].includes(g.status) ? deadlineCard() : ""}${fixturesPreview("Gameweek " + g.current_gameweek + " fixtures")}${shareCard()}`;
   }
   let body = "";
@@ -576,7 +597,7 @@ function viewWeek() {
     const waiting = g.status === "entries_open" ? `<p class="muted small" style="margin:0 2px 14px">The game starts once the first deadline passes, as long as at least ${g.min_entrants} players have paid. You can make your pick now.</p>` : "";
     body = `${heroCard()}${pickResultCard()}${deadlineCard()}${pickList()}${leftCard()}${historyCard()}${waiting}`;
   }
-  return head + phoneBanner + body + shareCard();
+  return head + promoCard() + phoneBanner + body + shareCard();
 }
 
 function viewPlayers() {
@@ -620,6 +641,13 @@ function viewPot() {
     <h3 style="margin-top:18px">All games</h3><div class="card" style="padding:4px 16px">${hist}</div>`;
 }
 
+function homeSteps() {
+  return `<details><summary><b>Show iPhone steps (iOS 26/27)</b></summary>
+  <ol><li>Open the game in Safari.</li><li>Tap the three-line menu (=) in the address bar.</li><li>Tap the Share icon.</li><li>Select Add to Home Screen, then tap Add.</li><li>Open the game using the new Home Screen icon.</li><li>Go to Profile and enable reminders.</li><li>Allow notifications when prompted.</li></ol></details>
+<details><summary><b>Show Android steps</b></summary>
+  <ol><li>Open the game in Chrome.</li><li>Tap the three-dot menu (\u22ee).</li><li>Select Install app or Install and create shortcut, if offered.</li><li>If asked to choose, select Install, not Create shortcut.</li><li>Open the game using the new Home Screen icon.</li><li>Go to Profile and enable reminders.</li><li>Allow notifications when prompted.</li></ol></details>`;
+}
+
 function viewRules() {
   return `<h2>How it works</h2><div class="card rules">
     <h3 style="margin-top:0">The game</h3>
@@ -638,10 +666,7 @@ function viewRules() {
     <p>\u00a310 entry. 75% goes to the winner and 25% to the Fareham Knights U10s, with nothing taken for running costs. Collctiv's optional admin fee doesn't go to the pot. The Pot tab shows the split.</p>
     <h3>Reminders (optional)</h3>
     <p>Add the app to your Home Screen and turn on reminders in Profile. You'll get a nudge 24 and 3 hours before the deadline, but never between 9pm and 8am. Reminders are a courtesy, so check the deadline yourself.</p>
-    <details><summary><b>Show iPhone steps (iOS 26/27)</b></summary>
-      <ol><li>Open the game in Safari.</li><li>Tap the three-line menu (=) in the address bar.</li><li>Tap the Share icon.</li><li>Select Add to Home Screen, then tap Add.</li><li>Open the game using the new Home Screen icon.</li><li>Go to Profile and enable reminders.</li><li>Allow notifications when prompted.</li></ol></details>
-    <details><summary><b>Show Android steps</b></summary>
-      <ol><li>Open the game in Chrome.</li><li>Tap the three-dot menu (\u22ee).</li><li>Select Install app or Install and create shortcut, if offered.</li><li>If asked to choose, select Install, not Create shortcut.</li><li>Open the game using the new Home Screen icon.</li><li>Go to Profile and enable reminders.</li><li>Allow notifications when prompted.</li></ol></details>
+    ${homeSteps()}
     <p class="muted small">Installing the app on your Home Screen helps notifications work reliably. If you haven't, the organiser may send you a reminder on WhatsApp using the number you gave at sign-up. Only the organiser can see it, and you can change it in Profile.</p>
     <h3>Forgotten password</h3>
     <p>Tap the WhatsApp link on the sign-in screen and Ant will reset it.</p>
@@ -688,7 +713,7 @@ async function pushState() {
       if (st.on && S.session) await sb.from("push_subscriptions").insert({ subscription: sub.toJSON() });
     } catch (e) {}
   }
-  S.push = st; if (S.tab === "profile") render();
+  S.push = st; if (S.tab === "profile" || S.tab === "week") render();
 }
 async function enablePush() {
   if (!VAPID_PUBLIC_KEY) return toast("Reminders have not been set up yet.");
@@ -742,7 +767,7 @@ function pushCard() {
 }
 
 /* ---------- admin ---------- */
-const ADM = { sec: "now", players: [], gws: [], gw: null, fx: [], edit: null, log: [], nlog: [], picks: [], contacts: {}, prev: null, nextFx: null };
+const ADM = { sec: "now", players: [], gws: [], gw: null, fx: [], edit: null, log: [], nlog: [], picks: [], contacts: {}, prev: null, nextFx: null, push: {} };
 const STATUS_LABEL = { entries_open: "Entries open", running: "Running", finished: "Finished", rolled_over: "Rolled over" };
 
 function ukOffsetMs(ts) {
@@ -778,6 +803,7 @@ async function admLoad() {
   ADM.players = r[0].data || []; ADM.gws = r[1].data || []; ADM.log = r[2].data || [];
   const nl = await sb.rpc("admin_notification_log"); ADM.nlog = nl.error ? [] : (nl.data || []);
   const pk = await sb.rpc("admin_pick_status"); ADM.picks = pk.error ? [] : (pk.data || []);
+  const ps = await sb.rpc("admin_push_status"); ADM.push = ps.error ? null : Object.fromEntries((ps.data || []).map((x) => [x.player_id, x.devices]));
   const ct = await sb.rpc("admin_contacts"); ADM.contacts = ct.error ? {} : Object.fromEntries((ct.data || []).map((c) => [c.player_id, c.phone]));
   if (ADM.gw == null) ADM.gw = S.game ? S.game.current_gameweek : 16;
   ADM.nextFx = null;
@@ -810,11 +836,13 @@ function admPlayers() {
     const sub = [p.email, ADM.contacts[p.player_id] || "no mobile number", p.entry_id ? gbp(p.fee_due) + " " + p.entry_type : "", p.held_paid && !p.entry_id ? "Paid earlier, carries into the next game" : ""].filter(Boolean).join(" · ");
     const unpaid = p.entry_id && !p.paid && p.entry_status !== "held";
     return `<div class="rp"${unpaid ? ` style="border-left:3px solid var(--coral);padding-left:10px"` : ""}><div style="min-width:0"><b>${esc(p.display_name)}</b>${unpaid ? ` <span class="chip" style="border-color:var(--coral);color:var(--coral)">Awaiting payment</span>` : p.entry_status ? ` <span class="chip ${p.entry_status}">${esc(p.entry_status)}</span>` : ""}
-      <div class="muted small" style="overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div>
+      <div class="muted small" style="overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div>${ADM.push && p.player_id !== uid() && p.entry_id ? `<div class="small" style="color:var(${ADM.push[p.player_id] ? "--lime" : "--muted"})">${ADM.push[p.player_id] ? "Reminders on" : "Reminders off"}</div>` : ""}
       <div style="display:flex;gap:16px;flex-wrap:wrap">${p.player_id !== uid() ? `<button class="link" style="text-align:left;padding:4px 0 0;font-size:13px;width:auto" data-act="admreset" data-id="${esc(p.player_id)}" data-name="${esc(p.display_name)}">Reset password</button>` : ""}${p.entry_id && g && g.status === "entries_open" ? `<button class="link" style="text-align:left;padding:4px 0 0;font-size:13px;width:auto;color:var(--coral)" data-act="admwithdraw" data-id="${p.entry_id}" data-name="${esc(p.display_name)}" data-paid="${p.paid ? 1 : 0}" data-fee="${esc(p.fee_due)}">Withdraw from game</button>` : ""}${!p.entry_id ? `<button class="link" style="text-align:left;padding:4px 0 0;font-size:13px;width:auto;color:var(--coral)" data-act="admdelplayer" data-id="${esc(p.player_id)}" data-name="${esc(p.display_name)}">Delete account</button>` : ""}</div></div><div style="margin-left:auto">${right}</div></div>`;
   }).join("");
+  const pl = ps.filter((p) => p.player_id !== uid() && p.entry_id && p.entry_status !== "held");
+  const pushOn = ADM.push ? pl.filter((p) => ADM.push[p.player_id]).length : 0;
   const collected = ps.filter((p) => p.entry_id && p.paid && p.entry_status !== "held").reduce((t, p) => t + Number(p.fee_due || 0), 0);
-  return `<div class="card"><div class="row"><b>${paid} paid</b><b style="color:${awaiting ? "var(--coral)" : "var(--muted)"}">${awaiting} awaiting payment</b></div><div class="muted small" style="margin-top:4px">${g ? "Minimum " + g.min_entrants + " paid players to start. Unpaid players are listed first." : "No game yet."}</div>
+  return `<div class="card"><div class="row"><b>${paid} paid</b><b style="color:${awaiting ? "var(--coral)" : "var(--muted)"}">${awaiting} awaiting payment</b></div>${ADM.push ? `<div class="small" style="margin-top:6px"><b>${pushOn} of ${pl.length}</b> players have reminders on</div>` : ""}<div class="muted small" style="margin-top:4px">${g ? "Minimum " + g.min_entrants + " paid players to start. Unpaid players are listed first." : "No game yet."}</div>
     ${g ? `<div class="stat" style="margin-top:8px"><span>Entry fees marked paid</span><b>${gbp(collected)}</b></div><p class="muted small" style="margin:0">Check this against Collctiv.${Number(g.pot_carried_in) > 0 ? " The pot also includes " + gbp(g.pot_carried_in) + " carried in from the last game." : ""} If Collctiv shows more, someone has paid and is not marked yet.</p>` : ""}</div>
     <div class="card" style="padding:4px 16px">${rows || `<p class="muted" style="padding:12px 0;margin:0">No players yet.</p>`}</div>
     <p class="muted small">Players join themselves in the app. You mark them as paid once you have seen their payment.</p>`;
@@ -1123,6 +1151,11 @@ document.addEventListener("click", async (ev) => {
   const a = b.dataset.act;
   if (a === "tab") { S.tab = b.dataset.id; render(); window.scrollTo(0, 0); if (S.tab === "profile") pushState(); }
   else if (a === "pushon") enablePush();
+  else if (a === "promohow") { S.promoHow = !S.promoHow; render(); }
+  else if (a === "promono") { promoSet(b.dataset.id); render(); }
+  else if (a === "promoinstall") {
+    if (deferredInstall) { try { deferredInstall.prompt(); await deferredInstall.userChoice; } catch (e) {} deferredInstall = null; promoSet("home"); render(); }
+  }
   else if (a === "pushoff") disablePush();
   else if (a === "admtest") { try { const d = await callFn(NOTIFY_FN, { type: "test" }); toast(d.sent ? "Test sent. Check your phone." : "Sent to nobody. Is this device subscribed?"); } catch (e) { toast(e.message); } }
   else if (a === "admpreview") {
