@@ -396,7 +396,7 @@ function heroCard() {
       ${saved && open ? `<p class="muted small hint">Changed your mind? Choose another team below until the deadline.</p>` : ""}`;
   }
   if (!open) return `<div class="hero empty"><div><div class="eyebrow">No pick made</div><div class="hsub" style="margin-top:4px">${deadline() ? "You missed the deadline, so you will be out when the gameweek is settled." : "Picks are not open yet."}</div></div></div>`;
-  return `<div class="hero empty"><div><div class="eyebrow">Gameweek ${S.game.current_gameweek}</div><div class="hname">Pick your winner</div><div class="hsub">Choose a team below, then lock it in.</div></div></div>`;
+  return `<div class="hero empty"><div><div class="eyebrow">Gameweek ${S.game.current_gameweek}</div><div class="hname">Pick your winner</div><div class="hsub">Tap a team below, then lock it in.</div></div></div>`;
 }
 
 const ukDayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long" });
@@ -424,7 +424,7 @@ function pickList() {
   const mine = myPickNow();
   const rows = fixtureLayout() || S.avail.map((t) => `<button class="team ${S.sel === t.team_id ? "sel" : ""}" data-act="sel" data-id="${t.team_id}">
     ${badge(t.team_id)}<div><b>${esc(t.team_name)}</b><span>${t.is_home ? "Home" : "Away"} v ${esc(t.opponent_name)} · ${esc(when(t.kickoff))}</span></div></button>`).join("");
-  return `<h3 style="margin:6px 2px 10px">${mine ? "Change your pick" : "Choose your team to win"}</h3>${rows}
+  return `<h3 style="margin:6px 2px 10px">${mine ? "Tap another team to change your pick" : "Tap the team you think will win"}</h3>${rows}
     <p class="muted small" style="margin:4px 2px 14px">Tap your chosen team again to remove it. Greyed teams are already used. Nobody else can see your pick until the deadline.</p>`;
 }
 
