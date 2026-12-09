@@ -116,6 +116,10 @@ label{display:block;font-size:13px;color:var(--muted);margin:0 0 4px}
 .team b{display:block}
 .team span{font-size:13px;color:var(--muted)}
 .badge{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;font-style:normal;font-weight:800;font-size:12px;letter-spacing:.3px;flex:none;border:2px solid rgba(255,255,255,.25)}
+.badge{position:relative}
+.badge img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none}
+.badge.hascrest{background:transparent!important;color:transparent!important;border-color:transparent;border-radius:0}
+.badge.hascrest img{display:block}
 .badge.sm{width:30px;height:30px;font-size:10px}
 .badge.xl{width:68px;height:68px;font-size:20px}
 .hero{display:flex;align-items:center;gap:16px;border-radius:24px;padding:20px 18px;margin-bottom:14px;color:#fff;
@@ -187,7 +191,7 @@ const fxSort = (a, b) => {
 };
 // Collctiv payment page. Leave empty to hide the pay button.
 const PAY_URL = "https://pay.collctiv.com/knights-last-man-standing-63674";
-// Team badges: short code, background, text colour. Colours only, no club crests.
+// Team badges: short code, background, text colour. The code also names the optional crest file, crests/<code>.png (lower case).
 const TEAM_STYLE = {
   1: ["BOU", "#da291c", "#fff"], 2: ["ARS", "#ef0107", "#fff"], 3: ["AVL", "#7b2142", "#fff"], 4: ["BRE", "#e30613", "#fff"],
   5: ["BHA", "#0057b8", "#fff"], 6: ["CHE", "#034694", "#fff"], 7: ["COV", "#59a9dd", "#0b0b0c"], 8: ["CRY", "#1b458f", "#fff"],
@@ -352,7 +356,8 @@ function viewAuth() {
 const SHORT_NAME = { 1: "Bournemouth", 5: "Brighton", 7: "Coventry", 11: "Hull", 12: "Ipswich", 13: "Leeds", 15: "Man City", 16: "Man Utd", 17: "Newcastle", 18: "Nott'm Forest", 20: "Tottenham" };
 function badge(id, size) {
   const t = TEAM_STYLE[id] || ["???", "#444", "#fff"];
-  return `<i class="badge ${size || ""}" style="background:${t[1]};color:${t[2]}">${t[0]}</i>`;
+  // If crests/<code>.png exists in the repo it replaces the coloured badge; otherwise the badge stays.
+  return `<i class="badge ${size || ""}" style="background:${t[1]};color:${t[2]}">${t[0]}<img src="crests/${t[0].toLowerCase()}.png" alt="" onload="this.parentNode.classList.add('hascrest')"></i>`;
 }
 function canPick() {
   const e = myEntry(); const g = S.game;
@@ -656,6 +661,10 @@ function viewRules() {
     <p>The first kick-off of the gameweek, UK time. That's the Friday kick-off if there is a Friday match. Other players' picks stay hidden until then. There's no WhatsApp group, so check the app before each deadline.</p>
     <h3>One use per team</h3>
     <p>You can't pick a team twice. Used teams disappear from your list. After all 20, the list resets.</p>
+    <h3>No buy-backs</h3>
+    <p>Once you're out, you're out. If the pot rolls over, you can re-enter the next game.</p>
+    <h3>Blank gameweeks</h3>
+    <p>A team with no match that week isn't on your list, and stays available for later.</p>
     <h3>Postponed matches</h3>
     <p>Your pick is void, you stay in, and the team goes back on your list.</p>
     <h3>Winning</h3>
