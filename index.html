@@ -71,7 +71,7 @@ button.btn,a.btn{display:block;width:100%;text-align:center;text-decoration:none
 button.btn:active,a.btn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--purple)}
 button.btn:disabled{opacity:.45}
 button.btn.ghost{background:none;color:var(--text);border:1.5px solid var(--line);box-shadow:none}
-input[type=text],input[type=email],input[type=password],input[type=number],input[type=datetime-local],select,textarea{width:100%;background:#0F0F15;color:var(--text);
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=number],input[type=datetime-local],select,textarea{width:100%;background:#0F0F15;color:var(--text);
   border:1.5px solid var(--line);border-radius:14px;padding:13px;font-size:16px;margin-bottom:10px;font-family:inherit}
 textarea{min-height:140px;font-family:var(--mono);font-size:13px}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--lime);outline-offset:0}
@@ -82,7 +82,10 @@ label{display:block;font-size:13px;color:var(--muted);margin:0 0 4px}
 .auth{padding:calc(env(safe-area-inset-top) + 28px) 18px 30px;max-width:420px;margin:0 auto}
 .auth .brand{text-align:center;margin-bottom:22px}
 .auth .brand img{width:84px;height:84px;border-radius:50%}
-.auth .brand h1{font-size:24px;margin:10px 0 2px}
+.auth .brand h1{font-size:24px;margin:10px 0 2px;line-height:1.15}
+.auth{text-align:center}
+.auth form,.auth label{text-align:left}
+.auth .link{text-align:center}
 .link{background:none;border:0;color:var(--coral);font-size:15px;padding:10px;width:100%;text-align:center;font-weight:600}
 .bento{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
 .tile{background:var(--card);border:1.5px solid var(--line);border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -168,8 +171,8 @@ const fxSort = (a, b) => {
   if (ta !== tb) return ta < tb ? -1 : 1;
   return String(S.teamName[a.home_team_id] || "").localeCompare(String(S.teamName[b.home_team_id] || ""));
 };
-// Paste your PayPal.Me link here, for example "https://paypal.me/yourname". Leave empty to hide the PayPal button.
-const PAYPAL_ME = "https://www.paypal.com/paypalme/antjames84";
+// Collctiv payment page. Leave empty to hide the pay button.
+const PAY_URL = "https://pay.collctiv.com/knights-last-man-standing-63674";
 // Team badges: short code, background, text colour. Colours only, no club crests.
 const TEAM_STYLE = {
   1: ["BOU", "#da291c", "#fff"], 2: ["ARS", "#ef0107", "#fff"], 3: ["AVL", "#7b2142", "#fff"], 4: ["BRE", "#e30613", "#fff"],
@@ -308,7 +311,7 @@ function viewAuth() {
   const su = S.authMode === "signup";
   const fwd = "https://wa.me/" + ORGANISER_WA + "?text=" + encodeURIComponent("Hi " + ORGANISER_NAME + ", I've forgotten my password for Fareham Knights Last Man Standing. Could you set me a new one, please? My name in the app is ");
   return `<div class="auth">
-    <div class="brand"><img src="icon-192.png" alt=""><h1>Fareham Knights Last Man Standing</h1></div>
+    <div class="brand"><img src="icon-192.png" alt=""><h1>Fareham Knights<br>Last Man Standing</h1></div>
     <div class="card"><p style="margin:0;font-weight:600">Premier League fixtures. One team per gameweek.</p>
       <p class="muted small" style="margin:8px 0 0">The winning pot is split: 75% to the winner, and 25% to the Fareham Knights U10 football team.</p></div>
     <h3 style="margin:18px 2px 8px">${su ? "New here? Create your account" : "Already signed up? Sign in"}</h3>
@@ -326,7 +329,7 @@ function viewAuth() {
       <button class="btn" type="submit">${su ? "Create account" : "Sign in"}</button>
     </form>
     <button class="link" data-act="authmode">${su ? "I already have an account" : "New here? Create an account"}</button>
-    ${su ? "" : `<a class="link" href="${esc(fwd)}" target="_blank" rel="noopener">Forgotten your password? Message ${ORGANISER_FULL} on WhatsApp</a>`}
+    ${su ? "" : `<a class="link" href="${esc(fwd)}" target="_blank" rel="noopener">Forgotten your password? Message ${ORGANISER_NAME} on WhatsApp</a>`}
   </div>`;
 }
 
@@ -409,12 +412,11 @@ function leftCard() {
 }
 
 function payButton(fee) {
-  const base = PAYPAL_ME.replace(/\/+$/, "");
-  const paypal = PAYPAL_ME ? `<a class="btn" style="margin-top:12px" href="${esc(base)}/${Number(fee)}GBP" target="_blank" rel="noopener">Pay ${gbp(fee)} with PayPal</a>
-    <p class="muted small" style="margin:8px 0 0">Add your display name as the note. You are marked as paid once the organiser has seen the payment.</p>` : "";
-  const msg = "Hi " + ORGANISER_NAME + ", I'd like to join Fareham Knights Last Man Standing but I don't have PayPal. Could you send me the bank details to pay " + gbp(fee) + ", please? My name in the app is " + (S.profile ? S.profile.display_name : "") + ".";
-  const bank = S.orgWa ? `<a class="link" style="margin-top:6px" href="https://wa.me/${esc(S.orgWa)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Don't have PayPal? Ask for bank details on WhatsApp</a>` : "";
-  return paypal + bank;
+  const pay = PAY_URL ? `<a class="btn" style="margin-top:12px" href="${esc(PAY_URL)}" target="_blank" rel="noopener">Pay ${gbp(fee)} on Collctiv</a>
+    <p class="muted small" style="margin:8px 0 0">Enter ${gbp(fee)} and use the same name as your display name here. You are marked as paid once the organiser has seen the payment.</p>` : "";
+  const msg = "Hi " + ORGANISER_NAME + ", I'd like to join Fareham Knights Last Man Standing but I can't pay through the link. Could you send me the bank details to pay " + gbp(fee) + ", please? My name in the app is " + (S.profile ? S.profile.display_name : "") + ".";
+  const bank = S.orgWa ? `<a class="link" style="margin-top:6px" href="https://wa.me/${esc(S.orgWa)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Can't use the link? Ask for bank details on WhatsApp</a>` : "";
+  return pay + bank;
 }
 
 function introHero() {
@@ -428,6 +430,16 @@ function introTiles() {
   return `<div class="bento"><div class="tile"><span>Winner's pot</span><b>${pot}</b><small>${g.winner_share_pct}% of all entries</small></div>
     <div class="tile"><span>Entry</span><b>${gbp(g.entry_fee)}</b><small>${g.previous_game_id ? gbp(g.renewal_fee) + " if you played the last game" : "One payment, one life"}</small></div></div>`;
 }
+const SHARE_TEXT = "I'm playing Fareham Knights Last Man Standing: pick one Premier League team a week, last one standing wins. 75% to the winner, 25% to the Fareham Knights U10 football team. Join here:";
+async function shareApp() {
+  try {
+    if (navigator.share) { await navigator.share({ title: "Fareham Knights Last Man Standing", text: SHARE_TEXT, url: APP_URL }); return; }
+  } catch (e) { if (e && e.name === "AbortError") return; }
+  window.open("https://wa.me/?text=" + encodeURIComponent(SHARE_TEXT + " " + APP_URL), "_blank", "noopener");
+}
+function shareCard() {
+  return `<div class="card center"><h3>Know someone who'd play?</h3><p class="muted small" style="margin:0 0 4px">Send the link to friends and family. Every entry helps the Fareham Knights U10s.</p><button class="btn" data-act="share">Share with friends</button></div>`;
+}
 function costNote() {
   const g = S.game; const fee = Number(g.entry_fee), rn = Number(g.renewal_fee);
   return `<div class="card"><h3>What it costs</h3><p class="muted small" style="margin:0">Entry is <b>${gbp(fee)}</b>. If nobody is left standing at the end of a round, the pot rolls over into a new game. Anyone who played can then re-enter for <b>${gbp(rn)}</b>, new players pay ${gbp(fee + rn)}, and the prize pot grows with every entry. ${g.winner_share_pct}% of the pot goes to the winner.</p></div>`;
@@ -435,7 +447,7 @@ function costNote() {
 function howCard() {
   const g = S.game;
   return `<div class="card"><h3>How it works</h3>
-    <div class="rp" style="align-items:flex-start"><span class="chip alive">1</span><div><b>Join and pay.</b><div class="muted small">Join, choose your team straight away, then pay by PayPal before the first deadline. The organiser marks you as paid.</div></div></div>
+    <div class="rp" style="align-items:flex-start"><span class="chip alive">1</span><div><b>Join and pay.</b><div class="muted small">Join, choose your team straight away, then pay before the first deadline. The organiser marks you as paid.</div></div></div>
     <div class="rp" style="align-items:flex-start"><span class="chip alive">2</span><div><b>Pick a team each week.</b><div class="muted small">Choose one team to win, before the first kick-off. Nobody sees your pick until the deadline.</div></div></div>
     <div class="rp" style="align-items:flex-start"><span class="chip alive">3</span><div><b>Be the last one standing.</b><div class="muted small">The winner takes ${g.winner_share_pct}% of the pot. The other 25% goes to the Fareham Knights U10 football team.</div></div></div></div>`;
 }
@@ -499,7 +511,7 @@ function viewWeek() {
     const waiting = g.status === "entries_open" ? `<p class="muted small" style="margin:0 2px 14px">The game starts once the first deadline passes, as long as at least ${g.min_entrants} players have paid. You can make your pick now.</p>` : "";
     body = `${heroCard()}${deadlineCard()}${pickList()}${leftCard()}${waiting}`;
   }
-  return head + phoneBanner + body;
+  return head + phoneBanner + body + shareCard();
 }
 
 function viewPlayers() {
@@ -590,6 +602,7 @@ function viewProfile() {
   const email = S.session?.user?.email || "";
   return `${S.profile?.is_admin ? `<button class="btn" data-act="admin" style="margin:4px 0 16px">Admin tools</button>` : ""}<h2>Profile</h2><div class="card"><div class="stat"><span class="muted">Name</span><b>${esc(S.profile?.display_name || "")}</b></div>
     <div class="stat"><span class="muted">Email</span><b>${esc(email)}</b></div></div>
+    ${shareCard()}
     ${pushCard()}
     <div class="card"><h3>Mobile number</h3><p class="muted small">Only the organiser can see this. It is used to remind you on WhatsApp if you forget a pick.</p><div id="phmsg"></div>
     <form id="f-phone" novalidate><input type="tel" name="phone" inputmode="tel" autocomplete="tel" placeholder="07123 456789" value="${esc(S.phone || "")}" required>
@@ -750,11 +763,14 @@ function admPlayers() {
     <p class="muted small">Players join themselves in the app. You mark them as paid once you have seen their payment.</p>`;
 }
 
+function payMsg(name, fee) {
+  return "Hi " + fnameOf(name) + ", it's " + fnameOf(S.profile && S.profile.display_name) + " from Fareham Knights Last Man Standing. Your entry is still waiting for payment (" + gbp(fee) + "). You can pay here: " + PAY_URL + " Your pick only counts once you are marked as paid, before the first deadline.";
+}
 function admAwaiting() {
   const w = ADM.players.filter((p) => p.entry_id && !p.paid && p.entry_status !== "held");
   if (!w.length) return `<div class="card"><h3>Payments</h3><p class="muted small" style="margin:0">Everyone who has joined has paid.</p></div>`;
   return `<div class="card"><h3>Waiting for payment (${w.length})</h3>${w.map((p) => `<div class="rp"><div><b>${esc(p.display_name)}</b><div class="muted small">${gbp(p.fee_due)} ${esc(p.entry_type)}</div></div>
-    <button class="sbtn" style="margin-left:auto" data-act="admpaid" data-id="${p.entry_id}" data-paid="0">Mark paid</button></div>`).join("")}</div>`;
+    <div style="margin-left:auto;display:flex;gap:6px">${ADM.contacts[p.player_id] ? `<a class="sbtn on" target="_blank" rel="noopener" href="${esc(waLink(ADM.contacts[p.player_id], payMsg(p.display_name, p.fee_due)))}">Chase</a>` : ""}<button class="sbtn" data-act="admpaid" data-id="${p.entry_id}" data-paid="0">Mark paid</button></div></div>`).join("")}</div>`;
 }
 
 function admPickBlock() {
@@ -767,7 +783,7 @@ function admPickBlock() {
   const me = fnameOf(S.profile && S.profile.display_name);
   const list = todo.map((r) => {
     const ph = ADM.contacts[r.player_id]; const nm = nameOf(r.player_id);
-    const msg = "Hi " + fnameOf(nm) + ", it's " + me + " from Fareham Knights Last Man Standing. You haven't made your gameweek " + g.current_gameweek + " pick yet" + (dl ? " and picks close " + dl : "") + ". Please get it in here: " + APP_URL;
+    const msg = "Hi " + fnameOf(nm) + ", it's " + me + " from Fareham Knights Last Man Standing. You haven't made your gameweek " + g.current_gameweek + " pick yet" + (dl ? " and picks close " + dl : "") + ". Please get it in here: " + APP_URL + (unpaidTag(r.player_id) ? " You also still need to pay (" + PAY_URL + "), as your pick only counts once you are marked as paid." : "");
     return `<div class="rp"><div style="min-width:0"><b>${esc(nm)}</b>${esc(unpaidTag(r.player_id))}<div class="muted small">${ph ? esc(ph) : "No mobile number saved"}</div></div>
       <div style="margin-left:auto">${ph ? `<a class="sbtn on" href="${esc(waLink(ph, msg))}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</div></div>`;
   }).join("");
@@ -1030,6 +1046,7 @@ document.addEventListener("click", async (ev) => {
     toast("Password reset for " + name);
   }
   else if (a === "admedit") { ADM.edit = Number(b.dataset.id); render(); }
+  else if (a === "share") { shareApp(); }
   else if (a === "admclearlog") {
     if (confirm("Clear the recent admin actions? One line will remain to show it was cleared."))
       admRun(() => sb.rpc("admin_clear_audit_log"), "Log cleared");
