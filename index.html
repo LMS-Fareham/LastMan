@@ -480,6 +480,10 @@ function viewWeek() {
   const e = myEntry(); const me = uid();
   const head = `<div class="row" style="margin-bottom:8px"><h2 style="margin:0">${esc(gname(g))}</h2>
     <span class="chip">${{ entries_open: "Entries open", running: "Running", finished: "Finished", rolled_over: "Rolled over" }[g.status]}</span></div>`;
+  if (S.profile && S.profile.is_admin) {
+    return head + `<div class="card red"><h3>You are the organiser</h3><p style="margin:0">Admin accounts run the game and do not play, so there is nothing to pay or pick here. Everything you need is in Admin tools.</p>
+      <button class="btn" style="margin-top:12px" data-act="admin">Open Admin tools</button></div>${fixturesPreview("Gameweek " + g.current_gameweek + " fixtures")}${shareCard()}`;
+  }
   let body = "";
   const phoneBanner = S.phone === null && !["finished", "rolled_over"].includes(g.status)
     ? `<div class="msg ok">Add your mobile number in <button class="link" style="display:inline;width:auto;padding:0;color:inherit;text-decoration:underline" data-act="tab" data-id="profile">Profile</button> so the organiser can nudge you on WhatsApp if you forget a pick.</div>` : "";
@@ -751,7 +755,7 @@ function admPlayers() {
   const paid = ps.filter((p) => p.entry_id && p.paid && p.entry_status !== "held").length;
   const awaiting = ps.filter((p) => p.entry_id && !p.paid && p.entry_status !== "held").length;
   const order = (p) => (p.entry_id && !p.paid && p.entry_status !== "held" ? 0 : p.entry_id ? 1 : 2);
-  const rows = ps.slice().sort((a, b) => order(a) - order(b)).map((p) => {
+  const rows = ps.filter((p) => p.player_id !== uid() || p.entry_id).sort((a, b) => order(a) - order(b)).map((p) => {
     const canToggle = p.entry_id && ((g && g.status === "entries_open") || p.entry_status === "held");
     const right = !p.entry_id ? `<span class="muted small">Not joined</span>`
       : canToggle ? `<button class="sbtn ${p.paid ? "on" : ""}" data-act="admpaid" data-id="${p.entry_id}" data-paid="${p.paid ? 1 : 0}">${p.paid ? "Paid" : "Mark paid"}</button>`
@@ -760,7 +764,7 @@ function admPlayers() {
     const unpaid = p.entry_id && !p.paid && p.entry_status !== "held";
     return `<div class="rp"${unpaid ? ` style="border-left:3px solid var(--coral);padding-left:10px"` : ""}><div style="min-width:0"><b>${esc(p.display_name)}</b>${unpaid ? ` <span class="chip" style="border-color:var(--coral);color:var(--coral)">Awaiting payment</span>` : p.entry_status ? ` <span class="chip ${p.entry_status}">${esc(p.entry_status)}</span>` : ""}
       <div class="muted small" style="overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div>
-      ${p.player_id !== uid() ? `<div style="display:flex;gap:16px;flex-wrap:wrap"><button class="link" style="text-align:left;padding:4px 0 0;font-size:13px;width:auto" data-act="admreset" data-id="${esc(p.player_id)}" data-name="${esc(p.display_name)}">Reset password</button>${p.entry_id && g && g.status === "entries_open" ? `<button class="link" style="text-align:left;padding:4px 0 0;font-size:13px;width:auto;color:var(--coral)" data-act="admwithdraw" data-id="${p.entry_id}" data-name="${esc(p.display_name)}" data-paid="${p.paid ? 1 : 0}" data-fee="${esc(p.fee_due)}">Withdraw from game</button>` : ""}${!p.entry_id ? `<button class="link" style="text-align:left;padding:4px 0 0;font-size:13px;width:auto;color:var(--coral)" data-act="admdelplayer" data-id="${esc(p.player_id)}" data-name="${esc(p.display_name)}">Delete account</button>` : ""}</div>` : ""}</div><div style="margin-left:auto">${right}</div></div>`;
+      <div style="display:flex;gap:16px;flex-wrap:wrap">${p.player_id !== uid() ? `<button class="link" style="text-align:left;padding:4px 0 0;font-size:13px;width:auto" data-act="admreset" data-id="${esc(p.player_id)}" data-name="${esc(p.display_name)}">Reset password</button>` : ""}${p.entry_id && g && g.status === "entries_open" ? `<button class="link" style="text-align:left;padding:4px 0 0;font-size:13px;width:auto;color:var(--coral)" data-act="admwithdraw" data-id="${p.entry_id}" data-name="${esc(p.display_name)}" data-paid="${p.paid ? 1 : 0}" data-fee="${esc(p.fee_due)}">Withdraw from game</button>` : ""}${!p.entry_id ? `<button class="link" style="text-align:left;padding:4px 0 0;font-size:13px;width:auto;color:var(--coral)" data-act="admdelplayer" data-id="${esc(p.player_id)}" data-name="${esc(p.display_name)}">Delete account</button>` : ""}</div></div><div style="margin-left:auto">${right}</div></div>`;
   }).join("");
   return `<div class="card"><div class="row"><b>${paid} paid</b><b style="color:${awaiting ? "var(--coral)" : "var(--muted)"}">${awaiting} awaiting payment</b></div><div class="muted small" style="margin-top:4px">${g ? "Minimum " + g.min_entrants + " paid players to start. Unpaid players are listed first." : "No game yet."}</div></div>
     <div class="card" style="padding:4px 16px">${rows || `<p class="muted" style="padding:12px 0;margin:0">No players yet.</p>`}</div>
