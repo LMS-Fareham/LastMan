@@ -431,8 +431,8 @@ function leftCard() {
 
 function payButton(fee) {
   const pay = PAY_URL ? `<a class="btn" style="margin-top:12px" href="${esc(PAY_URL)}" target="_blank" rel="noopener">Pay ${gbp(fee)} on Collctiv</a>
-    <p class="muted small" style="margin:8px 0 0">Enter ${gbp(fee)} and use the same name as your display name here. You are marked as paid once the organiser has seen the payment.</p>
-    <div class="msg ok" style="margin:10px 0 0"><b>Optional admin fee:</b> Collctiv adds an optional admin fee at checkout, in a drop down. It goes to Collctiv, not the pot, and you can choose not to pay it. Check it before you confirm.</div>` : "";
+    <p class="muted small" style="margin:8px 0 0">Enter ${gbp(fee)} using your display name. You're in the game after the organiser has seen your payment.</p>
+    <div class="msg ok" style="margin:10px 0 0"><b>Optional admin fee:</b> Collctiv adds an optional admin fee in a dropdown at checkout that doesn't go to the pot.</div>` : "";
   return pay;
 }
 
@@ -465,14 +465,14 @@ function shareCard() {
 }
 function costNote() {
   const g = S.game; const fee = Number(g.entry_fee), rn = Number(g.renewal_fee);
-  return `<div class="card"><h3>What it costs</h3><p class="muted small" style="margin:0">Entry is <b>${gbp(fee)}</b>. If nobody is left standing at the end of a round, the pot rolls over into a new game. Anyone who played can then re-enter for <b>${gbp(rn)}</b>, new players pay ${gbp(fee + rn)}, and the prize pot grows with every entry. ${g.winner_share_pct}% of the pot goes to the winner.</p></div>`;
+  return `<div class="card"><h3>What it costs</h3><p class="muted small" style="margin:0">Entry is <b>${gbp(fee)}</b>. If nobody wins, the pot rolls over: players re-enter for <b>${gbp(rn)}</b>, new players pay ${gbp(fee + rn)}. ${g.winner_share_pct}% of the pot goes to the winner.</p></div>`;
 }
 function howCard() {
   const g = S.game;
   return `<div class="card"><h3>How it works</h3>
-    <div class="rp" style="align-items:flex-start"><span class="chip alive">1</span><div><b>Join and pay.</b><div class="muted small">Join, choose your team straight away, then pay before the first deadline. The organiser marks you as paid.</div></div></div>
-    <div class="rp" style="align-items:flex-start"><span class="chip alive">2</span><div><b>Pick a team each week.</b><div class="muted small">Choose one team to win, before the first kick-off. Nobody sees your pick until the deadline.</div></div></div>
-    <div class="rp" style="align-items:flex-start"><span class="chip alive">3</span><div><b>Be the last one standing.</b><div class="muted small">The winner takes ${g.winner_share_pct}% of the pot. The other 25% goes to the Fareham Knights U10 football team.</div></div></div></div>`;
+    <div class="rp" style="align-items:flex-start"><span class="chip alive">1</span><div><b>Join and pay.</b><div class="muted small">Pick a team now and pay before the first deadline.</div></div></div>
+    <div class="rp" style="align-items:flex-start"><span class="chip alive">2</span><div><b>Pick one team a week.</b><div class="muted small">Nobody sees it until the deadline.</div></div></div>
+    <div class="rp" style="align-items:flex-start"><span class="chip alive">3</span><div><b>Last one standing wins ${g.winner_share_pct}%.</b><div class="muted small">The other ${100 - g.winner_share_pct}% goes to the Fareham Knights U10s.</div></div></div></div>`;
 }
 function fixturesPreview(title) {
   const list = S.fixtures.filter((f) => f.status !== "postponed");
@@ -584,45 +584,29 @@ function viewPot() {
 
 function viewRules() {
   return `<h2>How it works</h2><div class="card rules">
-    <h3 style="margin-top:0">The game</h3><ul>
-      <li>Each gameweek, pick one Premier League team to win.</li>
-      <li>If your team wins, you stay in and pick again next week. If it draws or loses, you are out.</li>
-      <li>If you have not picked by the deadline, you are out.</li>
-      <li>You can change your pick as often as you like until the deadline.</li></ul>
-    <h3>Deadline</h3><ul>
-      <li>The deadline is the first kick-off of the gameweek. If there is a Friday match, your pick must be in before that Friday kick-off.</li>
-      <li>All times are UK time.</li>
-      <li>Nobody can see anyone else's pick until the deadline has passed.</li>
-      <li>To avoid creating another WhatsApp group, it is on you to log into the app regularly and make sure your pick is in before the first game of the gameweek kicks off.</li></ul>
-    <h3>Using each team once</h3><ul>
-      <li>You cannot pick the same team twice. Teams you have used disappear from your list in the next round.</li>
-      <li>Once you have used all 20 teams, your list resets and you can start again.</li></ul>
-    <h3>Postponed matches</h3><ul>
-      <li>If your team's match is postponed, your pick is void: you stay in and that team goes back on your list.</li>
-      <li>A match marked as postponed never counts for this game, even if it is played later.</li></ul>
-    <h3>How a game ends</h3><ul>
-      <li>The game ends when exactly one player is left. That player wins the winner's pot.</li>
-      <li>If more than one player is still in after gameweek 38, they share the winner's pot.</li>
-      <li>If everyone left is knocked out in the same gameweek, the pot rolls over into a new game. Anyone who played the rolled over game, whether they were in or out, can re-enter for £5. New players pay the total that existing players have paid in so far, so it is always fair: £15 after one rollover, £20 after two, and so on.</li></ul>
-    <h3>Starting a game</h3><ul>
-      <li>A game needs at least 2 paid players. If fewer have paid by the first deadline, the start moves to the next gameweek.</li>
-      <li>Entries close at the first deadline of the game. If you have not paid by then your entry is held, and once you have paid it carries into the next game.</li>
-      <li>You can join and choose your team straight away. Your pick only counts if the organiser has marked you as paid before the first deadline. If you have not paid by then, your entry is held and your pick is removed.</li></ul>
-    <h3>The money</h3><ul>
-      <li>Entry for a first game is £10. 75% of the pot goes to the winner.</li>
-      <li>You pay through Collctiv. Collctiv adds an optional admin fee at checkout in a drop down. It goes to Collctiv, not the pot, and you can choose not to pay it.</li>
-      <li>The other 25% goes to the Fareham Knights U10 football team. Nothing is taken for running the game.</li>
-      <li>The split for the current game is always shown on the Pot tab.</li></ul>
+    <h3 style="margin-top:0">The game</h3>
+    <p>Pick one Premier League team to win each gameweek. Win and you stay in. Draw, lose or forget to pick and you're out. You can change your pick until the deadline.</p>
+    <h3>Deadline</h3>
+    <p>The first kick-off of the gameweek, UK time. That's the Friday kick-off if there is a Friday match. Other players' picks stay hidden until then. There's no WhatsApp group, so check the app before each deadline.</p>
+    <h3>One use per team</h3>
+    <p>You can't pick a team twice. Used teams disappear from your list. After all 20, the list resets.</p>
+    <h3>Postponed matches</h3>
+    <p>Your pick is void, you stay in, and the team goes back on your list.</p>
+    <h3>Winning</h3>
+    <p>The last player standing wins. If several are left after gameweek 38, they share the pot. If everyone goes out in the same week, the pot rolls over. Players re-enter for \u00a35 and new players pay \u00a315, then \u00a320, and so on.</p>
+    <h3>Starting</h3>
+    <p>A game needs 2 paid players. You can pick as soon as you join, but it only counts once you're marked as paid, before the first deadline. Unpaid entries are held and carry into the next game.</p>
+    <h3>The money</h3>
+    <p>\u00a310 entry. 75% goes to the winner and 25% to the Fareham Knights U10s, with nothing taken for running costs. Collctiv's optional admin fee doesn't go to the pot. The Pot tab shows the split.</p>
     <h3>Reminders (optional)</h3>
-    <p>If you are still in the game and haven't made your pick, you can receive reminders 24 hours and 3 hours before the deadline. No reminders are sent between 9pm and 8am.</p>
-    <p><b>To enable reminders on iPhone (iOS 26/27):</b></p>
-    <ol><li>Open the game in Safari.</li><li>Tap the three-line menu (=) in the address bar.</li><li>Tap the Share icon.</li><li>Select Add to Home Screen, then tap Add.</li><li>Open the game using the new Home Screen icon.</li><li>Go to Profile and enable reminders.</li><li>Allow notifications when prompted.</li></ol>
-    <p><b>To enable reminders on Android:</b></p>
-    <ol><li>Open the game in Chrome.</li><li>Tap the three-dot menu (\u22ee).</li><li>Select Install app or Install and create shortcut, if offered.</li><li>If asked to choose, select Install, not Create shortcut.</li><li>Open the game using the new Home Screen icon.</li><li>Go to Profile and enable reminders.</li><li>Allow notifications when prompted.</li></ol>
-    <p>Installing the game on your Home Screen helps notifications work reliably on both platforms.</p>
-    <ul><li>If you have not added the app to your Home Screen, the organiser may send you a reminder on WhatsApp using the mobile number you gave when you signed up. Only the organiser can see it, and you can change it in Profile.</li>
-      <li>Reminders are a courtesy. Always check the deadline yourself.</li></ul>
-    <h3>Forgotten password?</h3><ul><li>On the sign in screen, tap the link to message Ant James on WhatsApp and he will set a new one for you. You can change it yourself any time from Profile.</li></ul>
+    <p>Add the app to your Home Screen and turn on reminders in Profile. You'll get a nudge 24 and 3 hours before the deadline, but never between 9pm and 8am. Reminders are a courtesy, so check the deadline yourself.</p>
+    <details><summary><b>Show iPhone steps (iOS 26/27)</b></summary>
+      <ol><li>Open the game in Safari.</li><li>Tap the three-line menu (=) in the address bar.</li><li>Tap the Share icon.</li><li>Select Add to Home Screen, then tap Add.</li><li>Open the game using the new Home Screen icon.</li><li>Go to Profile and enable reminders.</li><li>Allow notifications when prompted.</li></ol></details>
+    <details><summary><b>Show Android steps</b></summary>
+      <ol><li>Open the game in Chrome.</li><li>Tap the three-dot menu (\u22ee).</li><li>Select Install app or Install and create shortcut, if offered.</li><li>If asked to choose, select Install, not Create shortcut.</li><li>Open the game using the new Home Screen icon.</li><li>Go to Profile and enable reminders.</li><li>Allow notifications when prompted.</li></ol></details>
+    <p class="muted small">Installing the app on your Home Screen helps notifications work reliably. If you haven't, the organiser may send you a reminder on WhatsApp using the number you gave at sign-up. Only the organiser can see it, and you can change it in Profile.</p>
+    <h3>Forgotten password</h3>
+    <p>Tap the WhatsApp link on the sign-in screen and Ant will reset it.</p>
   </div>`;
 }
 
@@ -795,7 +779,7 @@ function admPlayers() {
 
 function joinMsg(name) {
   const g = S.game; const dl = S.gw && S.gw.deadline ? when(S.gw.deadline) : "";
-  return "Hi " + fnameOf(name) + ", it's " + fnameOf(S.profile && S.profile.display_name) + " from Fareham Knights Last Man Standing. You've signed up but haven't joined the game yet. Open the app and tap Join (it takes one tap), then choose your team" + (dl ? ". First picks close " + dl : "") + ". Entry is " + gbp(g.entry_fee) + ", paid here: " + PAY_URL + " Collctiv adds an optional admin fee in a drop down at checkout. It goes to Collctiv, not the pot, so you can choose not to pay it. " + APP_URL;
+  return "Hi " + fnameOf(name) + ", it's " + fnameOf(S.profile && S.profile.display_name) + ". You've signed up but haven't joined yet. Tap Join in the app, then pay " + gbp(g.entry_fee) + ": " + PAY_URL + (dl ? " Picks close " + dl + "." : "") + " " + APP_URL;
 }
 function admNotJoined() {
   const g = S.game;
@@ -809,7 +793,7 @@ function admNotJoined() {
   }).join("")}</div>`;
 }
 function payMsg(name, fee) {
-  return "Hi " + fnameOf(name) + ", it's " + fnameOf(S.profile && S.profile.display_name) + " from Fareham Knights Last Man Standing. Your entry is still waiting for payment (" + gbp(fee) + "). You can pay here: " + PAY_URL + " Collctiv adds an optional admin fee in a drop down at checkout. It goes to Collctiv, not the pot, so you can choose not to pay it. Your pick only counts once you are marked as paid, before the first deadline.";
+  return "Hi " + fnameOf(name) + ", it's " + fnameOf(S.profile && S.profile.display_name) + ". Your " + gbp(fee) + " entry isn't paid yet: " + PAY_URL + " Your pick counts once I've seen it.";
 }
 function admPayouts() {
   const done = S.games.filter((x) => x.status === "finished");
@@ -839,7 +823,7 @@ function admPickBlock() {
   const me = fnameOf(S.profile && S.profile.display_name);
   const list = todo.map((r) => {
     const ph = ADM.contacts[r.player_id]; const nm = nameOf(r.player_id);
-    const msg = "Hi " + fnameOf(nm) + ", it's " + me + " from Fareham Knights Last Man Standing. You haven't made your gameweek " + g.current_gameweek + " pick yet" + (dl ? " and picks close " + dl : "") + ". Please get it in here: " + APP_URL + (unpaidTag(r.player_id) ? " You also still need to pay (" + PAY_URL + "), as your pick only counts once you are marked as paid. Collctiv's admin fee is optional, so you can choose not to pay it." : "");
+    const msg = "Hi " + fnameOf(nm) + ", it's " + me + ". Your gameweek " + g.current_gameweek + " pick isn't in yet." + (dl ? " Picks close " + dl + "." : "") + " " + APP_URL + (unpaidTag(r.player_id) ? " Payment still needed: " + PAY_URL : "");
     return `<div class="rp"><div style="min-width:0"><b>${esc(nm)}</b>${esc(unpaidTag(r.player_id))}<div class="muted small">${ph ? esc(ph) : "No mobile number saved"}</div></div>
       <div style="margin-left:auto">${ph ? `<a class="sbtn on" href="${esc(waLink(ph, msg))}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</div></div>`;
   }).join("");
