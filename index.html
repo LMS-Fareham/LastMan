@@ -107,6 +107,10 @@ label{display:block;font-size:13px;color:var(--muted);margin:0 0 4px}
 .fxt.sel{border-color:var(--lime);background:rgba(204,255,0,.12);color:var(--lime)}
 .fxt.used{opacity:.35;cursor:default}
 .fxt .badge{flex:none}
+.qr summary{display:block;cursor:pointer;list-style:none;text-align:center;color:var(--coral);font-weight:700;padding:10px 0 2px}
+.qr summary::-webkit-details-marker{display:none}
+.qrbox{text-align:center;margin-top:8px}
+.qrbox svg{width:100%;max-width:220px;height:auto;background:#fff;border-radius:12px}
 .fxk{text-align:center;font-size:13px;font-weight:700;color:var(--muted)}
 .team.sel::after{content:"\2713";margin-left:auto;color:var(--lime);font-weight:800;font-size:18px}
 .team b{display:block}
@@ -478,6 +482,8 @@ function introTiles() {
   return `<div class="bento"><div class="tile"><span>Winner's pot</span><b>${pot}</b><small>${g.winner_share_pct}% of all entries</small></div>
     <div class="tile"><span>Entry</span><b>${gbp(g.entry_fee)}</b><small>${g.previous_game_id ? gbp(g.renewal_fee) + " if you played the last game" : "One payment, one life"}</small></div></div>`;
 }
+// QR code for APP_URL, drawn once as an image so no library is needed. If APP_URL ever changes, this must be regenerated.
+const QR_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 37 37" width="220" height="220" shape-rendering="crispEdges" role="img" aria-label="QR code for the game link"><path fill="#fff" d="M0 0h37v37h-37z"/><path class="qrline" stroke="#000" d="M4 4.5h7m2 0h3m1 0h1m2 0h1m2 0h2m1 0h7m-29 1h1m5 0h1m2 0h2m2 0h4m3 0h1m1 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m1 0h2m5 0h1m2 0h1m3 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h1m2 0h1m1 0h1m1 0h1m1 0h1m2 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h3m2 0h1m2 0h5m1 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m1 0h1m3 0h5m1 0h1m1 0h1m1 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-21 1h5m1 0h3m1 0h3m-21 1h1m1 0h5m5 0h1m4 0h1m4 0h5m-25 1h4m1 0h5m3 0h2m2 0h6m3 0h1m-25 1h1m1 0h4m1 0h1m3 0h1m7 0h2m-24 1h2m1 0h2m3 0h1m1 0h1m3 0h2m2 0h5m1 0h1m1 0h1m-27 1h2m1 0h4m1 0h4m2 0h3m1 0h1m5 0h2m-27 1h2m2 0h2m1 0h3m3 0h1m2 0h1m1 0h2m1 0h2m1 0h1m3 0h1m-27 1h1m2 0h3m2 0h1m2 0h6m1 0h2m1 0h1m1 0h2m-26 1h2m1 0h1m6 0h3m4 0h1m1 0h1m3 0h1m2 0h1m-27 1h1m4 0h1m1 0h1m1 0h3m1 0h6m3 0h1m1 0h2m-27 1h1m4 0h1m2 0h1m2 0h2m3 0h5m1 0h3m1 0h1m1 0h1m-29 1h1m1 0h1m1 0h3m2 0h4m2 0h3m2 0h2m1 0h2m1 0h1m-27 1h1m1 0h2m6 0h1m3 0h2m2 0h1m2 0h3m3 0h1m-28 1h1m5 0h3m2 0h1m3 0h1m1 0h1m2 0h5m1 0h3m-21 1h1m2 0h4m1 0h3m1 0h1m3 0h5m-29 1h7m2 0h2m2 0h3m2 0h3m1 0h1m1 0h3m-27 1h1m5 0h1m1 0h4m1 0h1m1 0h2m2 0h2m3 0h1m2 0h2m-29 1h1m1 0h3m1 0h1m1 0h3m1 0h1m1 0h1m2 0h1m2 0h5m1 0h1m-27 1h1m1 0h3m1 0h1m1 0h2m1 0h1m1 0h1m1 0h4m6 0h4m-29 1h1m1 0h3m1 0h1m1 0h1m5 0h4m2 0h8m-28 1h1m5 0h1m2 0h1m1 0h1m2 0h1m1 0h1m3 0h1m3 0h2m1 0h1m-28 1h7m1 0h2m2 0h1m1 0h1m2 0h3m3 0h1m2 0h1"/></svg>';
 const SHARE_TEXT = "I'm playing Fareham Knights Last Man Standing: pick one Premier League team a week, last one standing wins. 75% to the winner, 25% to the Fareham Knights U10 football team. Join here:";
 async function shareApp() {
   try {
@@ -492,7 +498,8 @@ async function copyLink() {
   t.remove();
 }
 function shareCard() {
-  return `<div class="card center"><h3>Know someone who'd play?</h3><p class="muted small" style="margin:0 0 4px">Send the link to friends and family. Every entry helps the Fareham Knights U10s.</p><button class="btn" data-act="share">Share with friends</button><button class="link" data-act="copylink">Copy link</button></div>`;
+  return `<div class="card center"><h3>Know someone who'd play?</h3><p class="muted small" style="margin:0 0 4px">Send the link to friends and family. Every entry helps the Fareham Knights U10s.</p><button class="btn" data-act="share">Share with friends</button><button class="link" data-act="copylink">Copy link</button>
+    <details class="qr"><summary>Show QR code</summary><div class="qrbox">${QR_SVG}<p class="muted small" style="margin:8px 0 0">Friends can scan this with their phone camera.</p></div></details></div>`;
 }
 function costNote() {
   const g = S.game; const fee = Number(g.entry_fee), rn = Number(g.renewal_fee);
@@ -735,7 +742,7 @@ function pushCard() {
 }
 
 /* ---------- admin ---------- */
-const ADM = { sec: "now", players: [], gws: [], gw: null, fx: [], edit: null, log: [], nlog: [], picks: [], contacts: {} };
+const ADM = { sec: "now", players: [], gws: [], gw: null, fx: [], edit: null, log: [], nlog: [], picks: [], contacts: {}, prev: null, nextFx: null };
 const STATUS_LABEL = { entries_open: "Entries open", running: "Running", finished: "Finished", rolled_over: "Rolled over" };
 
 function ukOffsetMs(ts) {
@@ -773,6 +780,11 @@ async function admLoad() {
   const pk = await sb.rpc("admin_pick_status"); ADM.picks = pk.error ? [] : (pk.data || []);
   const ct = await sb.rpc("admin_contacts"); ADM.contacts = ct.error ? {} : Object.fromEntries((ct.data || []).map((c) => [c.player_id, c.phone]));
   if (ADM.gw == null) ADM.gw = S.game ? S.game.current_gameweek : 16;
+  ADM.nextFx = null;
+  if (S.game && S.game.status === "running" && S.game.current_gameweek < 38) {
+    const nx = await sb.from("fixtures").select("id,kickoff").eq("gameweek", S.game.current_gameweek + 1);
+    if (!nx.error) ADM.nextFx = nx.data || [];
+  }
   await admLoadFixtures();
 }
 async function admRun(fn, okMsg) {
@@ -882,8 +894,31 @@ function admResults() {
     <button class="btn" style="margin-top:12px" data-act="admsaveres">Save results</button></div>`;
 }
 
+function admPreview() {
+  const v = ADM.prev; if (!v || v.gameweek !== S.game.current_gameweek) return "";
+  const lab = { won: "Won, stays in", drew: "Drew, out", lost: "Lost, out", void: "Postponed, stays in" };
+  const rows = (v.players || []).map((p) => {
+    const t = p.team_id ? (S.teamName[p.team_id] || "Team") : "No pick";
+    const st = p.outcome ? lab[p.outcome] : "Out, no pick";
+    const inn = p.status === "alive" || p.status === "winner";
+    return `<div class="row"><span>${esc(S.names[p.player_id] || "Player")} <span class="muted small">${esc(t)}</span></span><b style="color:var(${inn ? "--lime" : "--coral"})">${esc(st)}</b></div>`;
+  }).join("");
+  const res = { rolled_over: "Nobody is left, so the pot rolls over.", winner: "One player is left, so they win.", shared: "The survivors share the pot.", continuing: v.alive + " still in, the game goes on." }[v.result] || "";
+  return `<div class="card"><h3>If you settle now</h3><p class="muted small">Nothing has been changed yet.</p>${rows}<p style="margin:10px 0 0"><b>${esc(res)}</b></p></div>`;
+}
+
+function admFxWarn() {
+  const g = S.game; if (!g || g.status !== "running" || !ADM.nextFx) return "";
+  const n = g.current_gameweek + 1, f = ADM.nextFx;
+  const msg = !f.length ? "has no fixtures yet" : f.some((x) => !x.kickoff) ? "has matches with no kick-off time" : "";
+  if (!msg) return "";
+  return `<div class="card"><h3>Gameweek ${n} ${msg}</h3><p class="muted small">Players cannot pick until its first kick-off time is set.</p>
+    <button class="btn" data-act="admfxgo" data-id="${n}">Add fixtures</button></div>`;
+}
+
 function admSettle(scheduled) {
   return `<div class="card"><p class="muted small">Settling marks every pick, puts players out and moves the game on. It cannot be undone.</p>
+    ${scheduled ? "" : `<button class="btn ghost" style="margin-bottom:10px" data-act="admsettleprev">Preview settle</button>`}
     <button class="btn" data-act="admsettle" ${scheduled ? "disabled" : ""}>Settle gameweek ${S.game.current_gameweek}</button>
     ${scheduled ? `<p class="muted small" style="margin:8px 0 0">Available once every match has a score or is marked postponed.</p>` : ""}</div>`;
 }
@@ -927,11 +962,11 @@ function admNow() {
       : `<div class="card"><p>Delaying moves the game to gameweek ${g.start_gameweek + 1} and clears any picks made for this one. Players who pay in the meantime are included.</p><button class="btn" data-act="admdelay">Delay start by one gameweek</button></div>`;
   } else if (!pass) {
     title = "Picks open"; sub = "Gameweek " + g.current_gameweek + " closes " + (dl ? when(dl) : "once kick-off times are set") + ".";
-    body = admPickBlock();
+    body = admFxWarn() + admPickBlock();
   } else {
     title = scheduled ? "Enter results" : "Ready to settle";
     sub = scheduled ? scheduled + " match" + (scheduled === 1 ? "" : "es") + " still need a score." : "Every match has a result. Settle to move the game on.";
-    body = admResults() + admSettle(scheduled);
+    body = admFxWarn() + admResults() + admPreview() + admSettle(scheduled);
   }
   return `<div class="card red"><div class="eyebrow">${esc(gname(g))}${g.current_gameweek !== g.start_gameweek ? " · now on gameweek " + g.current_gameweek : ""}</div><div class="hname" style="font-size:26px">${esc(title)}</div><div class="hsub">${esc(sub)}</div></div>${body}`;
 }
@@ -1112,7 +1147,13 @@ document.addEventListener("click", async (ev) => {
   else if (a === "admpaid") { const was = b.dataset.paid === "1"; admRun(() => sb.rpc("admin_set_paid", { p_entry: Number(b.dataset.id), p_paid: !was }), was ? "Marked unpaid" : "Marked paid"); }
   else if (a === "admstart") { if (confirm("Start the game now? Anyone who has not paid will be held.")) admRun(() => sb.rpc("admin_start_game", { p_game: S.game.id }), "Game started"); }
   else if (a === "admdelay") { if (confirm("Delay the start by one gameweek? Any picks made for this gameweek will be cleared.")) admRun(() => sb.rpc("admin_delay_game_start", { p_game: S.game.id }), "Start delayed"); }
+  else if (a === "admfxgo") { ADM.gw = Number(b.dataset.id); ADM.edit = null; ADM.sec = "fixtures"; try { await admLoadFixtures(); } catch (e) { toast(friendly(e)); } render(); window.scrollTo(0, 0); }
+  else if (a === "admsettleprev") {
+    try { const r = await sb.rpc("admin_settle_preview", { p_game: S.game.id }); if (r.error) throw r.error; ADM.prev = r.data; } catch (e) { toast(friendly(e)); }
+    render();
+  }
   else if (a === "admsettle") {
+    ADM.prev = null;
     if (confirm("Settle gameweek " + S.game.current_gameweek + "? This marks the picks and puts players out. It cannot be undone."))
       admRun(() => sb.rpc("admin_settle_gameweek", { p_game: S.game.id }), (d) => d ? "Settled: " + d.alive + " still in (" + d.result.replace("_", " ") + ")" : "Settled");
   }
