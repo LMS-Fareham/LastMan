@@ -98,6 +98,16 @@ label{display:block;font-size:13px;color:var(--muted);margin:0 0 4px}
 .team{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card2);color:var(--text);
   border:1.5px solid var(--line);border-radius:18px;padding:12px;margin-bottom:8px;font-size:16px}
 .team.sel{border-color:var(--lime);background:rgba(204,255,0,.07)}
+.fxday{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:16px 2px 6px}
+.fxl{background:var(--card2);border-radius:16px;padding:2px 6px;border:2px solid transparent}
+.fxr{display:grid;grid-template-columns:1fr 52px 1fr;align-items:center;gap:2px;padding:4px 0}
+.fxr+.fxr{border-top:1px solid rgba(255,255,255,.08)}
+.fxt{display:flex;align-items:center;gap:8px;min-width:0;padding:10px 6px;border:2px solid transparent;border-radius:12px;background:transparent;color:var(--text);font:inherit;font-size:14px;font-weight:700;line-height:1.15;text-align:left;cursor:pointer}
+.fxt.away{flex-direction:row-reverse;text-align:right}
+.fxt.sel{border-color:var(--lime);background:rgba(204,255,0,.12);color:var(--lime)}
+.fxt.used{opacity:.35;cursor:default}
+.fxt .badge{flex:none}
+.fxk{text-align:center;font-size:13px;font-weight:700;color:var(--muted)}
 .team.sel::after{content:"\2713";margin-left:auto;color:var(--lime);font-weight:800;font-size:18px}
 .team b{display:block}
 .team span{font-size:13px;color:var(--muted)}
@@ -389,14 +399,33 @@ function heroCard() {
   return `<div class="hero empty"><div><div class="eyebrow">Gameweek ${S.game.current_gameweek}</div><div class="hname">Pick your winner</div><div class="hsub">Choose a team below, then lock it in.</div></div></div>`;
 }
 
+const ukDayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long" });
+const ukTimeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hour12: false });
+function fixtureLayout() {
+  const ok = new Set(S.avail.map((t) => t.team_id));
+  const side = (id, away) => {
+    const inner = `${badge(id)}<span>${esc(S.teamName[id] || "")}</span>`;
+    return ok.has(id)
+      ? `<button class="fxt ${away ? "away" : ""} ${S.sel === id ? "sel" : ""}" data-act="sel" data-id="${id}" aria-pressed="${S.sel === id}">${inner}</button>`
+      : `<div class="fxt ${away ? "away" : ""} used" title="Already used">${inner}</div>`;
+  };
+  let html = "", day = null, open = false;
+  S.fixtures.filter((f) => f.status !== "postponed").forEach((f) => {
+    const d = f.kickoff ? ukDayFmt.format(new Date(f.kickoff)) : "Time to be confirmed";
+    if (d !== day) { if (open) html += "</div>"; html += `<div class="fxday">${esc(d)}</div><div class="fxl">`; day = d; open = true; }
+    html += `<div class="fxr">${side(f.home_team_id, false)}<div class="fxk">${f.kickoff ? ukTimeFmt.format(new Date(f.kickoff)) : "TBC"}</div>${side(f.away_team_id, true)}</div>`;
+  });
+  if (open) html += "</div>";
+  return html;
+}
 function pickList() {
   if (!canPick()) return "";
   if (!S.avail.length) return `<div class="card"><p class="muted" style="margin:0">No teams are available to pick right now.</p></div>`;
   const mine = myPickNow();
-  const rows = S.avail.map((t) => `<button class="team ${S.sel === t.team_id ? "sel" : ""}" data-act="sel" data-id="${t.team_id}">
+  const rows = fixtureLayout() || S.avail.map((t) => `<button class="team ${S.sel === t.team_id ? "sel" : ""}" data-act="sel" data-id="${t.team_id}">
     ${badge(t.team_id)}<div><b>${esc(t.team_name)}</b><span>${t.is_home ? "Home" : "Away"} v ${esc(t.opponent_name)} · ${esc(when(t.kickoff))}</span></div></button>`).join("");
   return `<h3 style="margin:6px 2px 10px">${mine ? "Change your pick" : "Choose your team to win"}</h3>${rows}
-    <p class="muted small" style="margin:4px 2px 14px">Tap your chosen team again to remove it. Teams you have already used do not appear. Nobody else can see your pick until the deadline.</p>`;
+    <p class="muted small" style="margin:4px 2px 14px">Tap your chosen team again to remove it. Greyed teams are already used. Nobody else can see your pick until the deadline.</p>`;
 }
 
 function saveBar() {
