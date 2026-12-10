@@ -107,8 +107,8 @@ label{display:block;font-size:13px;color:var(--muted);margin:0 0 4px}
 .fxt.sel{border-color:var(--lime);background:rgba(204,255,0,.12);color:var(--lime)}
 .fxt.used{opacity:.35;cursor:default}
 .fxt .badge{flex:none}
-.qr summary{display:block;cursor:pointer;list-style:none;text-align:center;color:var(--coral);font-weight:700;padding:10px 0 2px}
-.qr summary::-webkit-details-marker{display:none}
+.sharerow{display:flex;gap:8px;margin-top:4px}
+.sharerow .link{flex:1 1 0;width:auto}
 .qrbox{text-align:center;margin-top:8px}
 .qrbox svg{width:100%;max-width:220px;height:auto;background:#fff;border-radius:12px}
 .fxk{text-align:center;font-size:13px;font-weight:700;color:var(--muted)}
@@ -333,8 +333,8 @@ function viewAuth() {
   const fwd = "https://wa.me/" + ORGANISER_WA + "?text=" + encodeURIComponent("Hi " + ORGANISER_NAME + ", I've forgotten my password for Fareham Knights Last Man Standing. Could you set me a new one, please? My name in the app is ");
   return `<div class="auth">
     <div class="brand"><img src="icon-192.png" alt=""><h1>Fareham Knights<br>Last Man Standing</h1></div>
-    <div class="card"><p style="margin:0;font-weight:600">Premier League fixtures.<br>One team per gameweek.</p>
-      <p class="muted small" style="margin:8px 0 0">The winning pot is split: 75% to the winner, and 25% to the Fareham Knights U10 football team.</p></div>
+    <div class="card"><p style="margin:0;font-weight:600">Premier League fixtures</p>
+      <p class="muted small" style="margin:8px 0 0">Money split 75% to the winner and 25% to Fareham Knights U10.</p></div>
     <h3 style="margin:18px 2px 8px">${su ? "New here? Create your account" : "Already signed up? Sign in"}</h3>
     <div id="authmsg"></div>
     <form id="${su ? "f-signup" : "f-signin"}" autocomplete="on" novalidate>
@@ -514,8 +514,9 @@ async function copyLink() {
   t.remove();
 }
 function shareCard() {
-  return `<div class="card center"><h3>Know someone who'd play?</h3><p class="muted small" style="margin:0 0 4px">Send the link to friends and family. Every entry helps the Fareham Knights U10s.</p><button class="btn" data-act="share">Share with friends</button><button class="link" data-act="copylink">Copy link</button>
-    <details class="qr"><summary>Show QR code</summary><div class="qrbox">${QR_SVG}<p class="muted small" style="margin:8px 0 0">Friends can scan this with their phone camera.</p></div></details></div>`;
+  return `<div class="card center"><h3>Know someone who'd play?</h3><p class="muted small" style="margin:0 0 4px">Send the link to friends and family. Every entry helps the Fareham Knights U10s.</p><button class="btn" data-act="share">Share with friends</button>
+    <div class="sharerow"><button class="link" data-act="copylink">Copy link</button><button class="link" data-act="qrtoggle">Show QR code</button></div>
+    <div class="qrbox" hidden>${QR_SVG}<p class="muted small" style="margin:8px 0 0">Friends can scan this with their phone camera.</p></div></div>`;
 }
 function costNote() {
   const g = S.game; const fee = Number(g.entry_fee), rn = Number(g.renewal_fee);
@@ -650,10 +651,11 @@ function viewPot() {
     const st = { entries_open: "Entries open", running: "Running", finished: "Finished", rolled_over: "Rolled over" }[x.status];
     return `<div class="stat"><span>${esc(gname(x))}<br><span class="muted small">${st}${w ? " · " + w : ""}${x.status === "finished" ? " · prize " + (x.winner_paid_out_at ? "paid" : "to be paid") + ", club " + (x.club_paid_at ? "paid" : "to be paid") : ""}</span></span><b>${mm ? gbp(mm.total_pot) : ""}</b></div>`;
   }).join("");
-  return `<h2>Pot</h2><div class="card red"><div class="muted small">Total prize pot</div><div class="big">${gbp(m.total_pot)}</div>
-    <div class="muted small">${m.paid_entries} paid ${m.paid_entries === 1 ? "entry" : "entries"}${Number(g.pot_carried_in) > 0 ? " plus " + gbp(g.pot_carried_in) + " rolled over" : ""}</div></div>
-    <div class="card"><div class="stat"><span>Winner's pot (${pct}%)</span><b>${gbp(m.winner_pot)}</b></div>
-    <div class="stat"><span>${CLUB_LABEL} (${100 - pct}%)</span><b>${gbp(m.club_pot)}</b></div></div>
+  return `<h2>Pot</h2><div class="card red center"><div class="eyebrow">Winner's pot</div><div class="big" style="font-size:52px;line-height:1.1;margin:6px 0">${gbp(m.winner_pot)}</div>
+    <div class="muted small">${pct}% of the total pot</div></div>
+    <div class="card"><div class="stat"><span>Total pot</span><b>${gbp(m.total_pot)}</b></div>
+    <div class="stat"><span>${CLUB_LABEL} (${100 - pct}%)</span><b>${gbp(m.club_pot)}</b></div>
+    <div class="muted small" style="margin-top:6px">${m.paid_entries} paid ${m.paid_entries === 1 ? "entry" : "entries"}${Number(g.pot_carried_in) > 0 ? " plus " + gbp(g.pot_carried_in) + " rolled over" : ""}</div></div>
     <p class="muted small">Entry is £${Number(g.entry_fee)}, or £${Number(g.renewal_fee)} to re-enter a rolled over game. The pot only counts players the organiser has marked as paid.</p>
     <h3 style="margin-top:18px">All games</h3><div class="card" style="padding:4px 16px">${hist}</div>`;
 }
@@ -1274,6 +1276,7 @@ document.addEventListener("click", async (ev) => {
   else if (a === "admedit") { ADM.edit = Number(b.dataset.id); render(); }
   else if (a === "share") { shareApp(); }
   else if (a === "copylink") { copyLink(); }
+  else if (a === "qrtoggle") { const box = b.closest(".card").querySelector(".qrbox"); box.hidden = !box.hidden; b.textContent = box.hidden ? "Show QR code" : "Hide QR code"; }
   else if (a === "admpayout") {
     admRun(() => sb.rpc("admin_set_payout", { p_game: Number(b.dataset.game), p_kind: b.dataset.kind, p_done: b.dataset.done === "1" }), b.dataset.done === "1" ? "Recorded as paid" : "Payout tick removed");
   }
