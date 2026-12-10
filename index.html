@@ -928,6 +928,18 @@ function timeLeft(iso) {
   if (h >= 42) { const d = Math.round(h / 24); return d + " days"; }
   return h === 1 ? "1 hour" : h + " hours";
 }
+// Two ready-made WhatsApp messages for finding players. Opens WhatsApp so you choose who to send it to.
+function admRecruit() {
+  const g = S.game, m = S.money, dl = S.gw && S.gw.deadline;
+  if (!g || g.status !== "entries_open" || !dl || passed()) return "";
+  const pot = m && Number(m.winner_pot) > 0 ? "The winner's pot is " + gbp(m.winner_pot) + " and growing. " : "";
+  const left = timeLeft(dl);
+  const a = "Hello mate, to raise a little money for my boy's football team I have created a last man standing, I know, another one \u{1F923}\n\nFareham Knights Last Man Standing: pick one Premier League team a week, last one standing wins. " + pot + "Kicks off in " + left + ". " + gbp(g.entry_fee) + " to join, and 25% goes to the Fareham Knights U10s. " + APP_URL;
+  const b = "Let me know if you fancy joining my Last Man Standing? " + pot + "Entries close in " + left + ". Let me know and I'll help you get set up. " + APP_URL;
+  const link = (t) => "https://wa.me/?text=" + encodeURIComponent(t);
+  return `<div class="card"><h3>Find more players</h3><p class="muted small">Opens WhatsApp ready to send. You choose who to send it to. Uses the pot and time left as they are now.</p>
+    <div class="two"><a class="sbtn on center" target="_blank" rel="noopener" href="${esc(link(a))}">Invite</a><a class="sbtn center" target="_blank" rel="noopener" href="${esc(link(b))}">Follow up</a></div></div>`;
+}
 function admPickBlock() {
   const g = S.game; const rows = ADM.picks || [];
   if (!rows.length) return `<div class="card"><h3>Picks</h3><p class="muted small" style="margin:0">No paid players yet.</p></div>`;
@@ -1025,7 +1037,7 @@ function admNow() {
   if (g.status === "entries_open" && !pass) {
     title = "Entries open";
     sub = dl ? paidN + " paid, " + ADM.players.filter((p) => p.entry_id && !p.paid && p.entry_status !== "held").length + " awaiting payment, " + g.min_entrants + " needed to start. First deadline " + when(dl) + "." : "Kick-off times are not set yet. Add them on the Fixtures tab.";
-    body = admAwaiting() + admNotJoined() + admPickBlock();
+    body = admRecruit() + admAwaiting() + admNotJoined() + admPickBlock();
   } else if (g.status === "entries_open") {
     const ok = paidN >= g.min_entrants;
     title = ok ? "Ready to start" : "Not enough players"; sub = paidN + " paid, " + g.min_entrants + " needed.";
