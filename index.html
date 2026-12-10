@@ -920,19 +920,27 @@ function admBuybacks() {
   return `<div class="card"><h3>Buy-backs for gameweek ${g.current_gameweek}${un ? " (" + un + " unpaid)" : ""}</h3><p class="muted small">A buy-back that is not marked paid by the deadline means the player is out.</p>${cur.map(row).join("")}</div>`;
 }
 
+// Plain wording for the time left, to the nearest hour, and days once it is 42 hours or more.
+function timeLeft(iso) {
+  const ms = new Date(iso).getTime() - Date.now(); if (ms <= 0) return "now";
+  const h = Math.round(ms / 3600000);
+  if (h < 1) return "under an hour";
+  if (h >= 42) { const d = Math.round(h / 24); return d + " days"; }
+  return h === 1 ? "1 hour" : h + " hours";
+}
 function admPickBlock() {
   const g = S.game; const rows = ADM.picks || [];
   if (!rows.length) return `<div class="card"><h3>Picks</h3><p class="muted small" style="margin:0">No paid players yet.</p></div>`;
   const nameOf = (id) => (ADM.players.find((p) => p.player_id === id) || {}).display_name || "Player";
   const unpaidTag = (id) => { const q = ADM.players.find((p) => p.player_id === id); return q && q.entry_id && !q.paid ? " (unpaid)" : ""; };
-  const todo = rows.filter((r) => !r.has_picked), done = rows.filter((r) => r.has_picked);
+  const todo = rows.filter((r) => !r.has_picked).sort((a, b) => (ADM.push && ADM.push[a.player_id] ? 1 : 0) - (ADM.push && ADM.push[b.player_id] ? 1 : 0)), done = rows.filter((r) => r.has_picked);
   const dl = S.gw && S.gw.deadline ? when(S.gw.deadline) : "";
   const me = fnameOf(S.profile && S.profile.display_name);
   const list = todo.map((r) => {
     const ph = ADM.contacts[r.player_id]; const nm = nameOf(r.player_id);
-    const msg = "Hi " + fnameOf(nm) + ", it's " + me + ". Your gameweek " + g.current_gameweek + " pick isn't in yet." + (dl ? " Picks close " + dl + "." : "") + " " + APP_URL + (unpaidTag(r.player_id) ? " Payment still needed: " + PAY_URL : "");
-    return `<div class="rp"><div style="min-width:0"><b>${esc(nm)}</b>${esc(unpaidTag(r.player_id))}<div class="muted small">${ph ? esc(ph) : "No mobile number saved"}</div></div>
-      <div style="margin-left:auto">${ph ? `<a class="sbtn on" href="${esc(waLink(ph, msg))}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</div></div>`;
+    const msg = "Hi " + fnameOf(nm) + ", it's " + me + ". Gameweek " + g.current_gameweek + " picks close in " + (S.gw && S.gw.deadline ? timeLeft(S.gw.deadline) : "a short while") + (dl ? " (" + dl + ")" : "") + " and your pick isn't in yet. " + APP_URL + (unpaidTag(r.player_id) ? " Payment still needed: " + PAY_URL : "");
+    return `<div class="rp"><div style="min-width:0"><b>${esc(nm)}</b>${esc(unpaidTag(r.player_id))}<div class="muted small">${ph ? esc(ph) : "No mobile number saved"}${ADM.push ? (ADM.push[r.player_id] ? " · reminders on" : " · reminders off") : ""}</div></div>
+      <div style="margin-left:auto">${ph ? `<a class="sbtn on" href="${esc(waLink(ph, msg))}" target="_blank" rel="noopener">Nudge</a>` : ""}</div></div>`;
   }).join("");
   const pct = Math.round((done.length / rows.length) * 100);
   return `<div class="card"><div class="row"><h3 style="margin:0">Picks for gameweek ${g.current_gameweek}</h3><b class="mono">${done.length}/${rows.length}</b></div>
