@@ -618,6 +618,27 @@ function viewWeek() {
   return head + promoCard() + phoneBanner + body + shareCard();
 }
 
+// Display only. Last few picks per player, oldest first. Picks that are still hidden are simply not in S.picks.
+const trailOf = (pid, n, before) => S.picks.filter((p) => p.player_id === pid && (before == null || p.gameweek < before))
+  .sort((a, b) => a.gameweek - b.gameweek).slice(-n).map((p) => S.teamName[p.team_id] || "");
+const byName = (a, b) => (S.names[a.player_id] || "").localeCompare(S.names[b.player_id] || "");
+const liveEntries = () => S.entries.filter((e) => e.paid && e.status !== "held" && e.status !== "out").sort(byName);
+function teamCounts() {
+  const g = S.game, counts = {}; let none = 0;
+  liveEntries().forEach((e) => {
+    const pk = S.picks.find((p) => p.player_id === e.player_id && p.gameweek === g.current_gameweek);
+    if (pk) counts[pk.team_id] = (counts[pk.team_id] || 0) + 1; else none++;
+  });
+  const rows = Object.keys(counts).map((id) => [S.teamName[id], counts[id]]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return { rows, none };
+}
+function teamSummaryCard() {
+  const g = S.game; if (!g || g.status !== "running" || !passed()) return "";
+  const t = teamCounts(); if (!t.rows.length) return "";
+  const max = Math.max(...t.rows.map((r) => r[1]));
+  const row = (n, c, col) => `<div style="margin:8px 0"><div class="row"><span>${esc(n)}</span><b class="mono">${c}</b></div><div style="height:6px;border-radius:99px;background:var(--card2);margin-top:4px;overflow:hidden"><div style="height:100%;width:${Math.round((c / max) * 100)}%;background:${col}"></div></div></div>`;
+  return `<div class="card"><h3>Gameweek ${g.current_gameweek} team summary</h3>${t.rows.map((r) => row(r[0], r[1], "var(--lime)")).join("")}${t.none ? row("No pick", t.none, "var(--coral)") : ""}</div>`;
+}
 function viewPlayers() {
   const g = S.game;
   if (!g) return `<div class="card"><h2>Players</h2><p class="muted">No game yet.</p></div>`;
@@ -626,20 +647,24 @@ function viewPlayers() {
   list.sort((a, b) => (rank[a.status] - rank[b.status]) || ((b.out_gameweek || 0) - (a.out_gameweek || 0)) ||
     (S.names[a.player_id] || "").localeCompare(S.names[b.player_id] || ""));
   const alive = list.filter((e) => e.status !== "out").length;
+  let num = 0;
   const rows = list.map((e) => {
     const pks = S.picks.filter((p) => p.player_id === e.player_id).sort((a, b) => b.gameweek - a.gameweek);
     const cur = pks.find((p) => p.gameweek === g.current_gameweek);
-    let curTxt = "";
-    if (e.status === "out") curTxt = "Out in GW" + e.out_gameweek + " · " + (REASON[e.out_reason] || "");
-    else if (cur) curTxt = "GW" + g.current_gameweek + ": " + (S.teamName[cur.team_id] || "");
-    else curTxt = passed() ? "No pick" : "Pick hidden until deadline";
+    const trail = trailOf(e.player_id, 3);
+    const open = ["entries_open", "running"].includes(g.status);
+    if (e.status !== "out" && open && !cur) trail.push(passed() ? "No pick" : "hidden");
+    let curTxt = trail.join(" | ");
+    if (e.status === "out") curTxt = (curTxt ? curTxt + " · " : "") + "Out in GW" + e.out_gameweek + " · " + (REASON[e.out_reason] || "");
+    else if (!curTxt || curTxt === "hidden") curTxt = "Pick hidden until deadline";
+    const label = e.status === "out" ? "" : ++num + ". ";
     const hist = pks.length ? pks.map((p) => `<div><span>GW${p.gameweek} · ${esc(S.teamName[p.team_id])}</span><span class="chip ${p.outcome}">${OUTCOME[p.outcome]}</span></div>`).join("") : `<div><span>No picks to show yet</span></div>`;
-    return `<details><summary><div><b>${esc(S.names[e.player_id] || "Player")}${e.player_id === uid() ? " (you)" : ""}</b>
+    return `<details${e.status === "out" ? ` style="opacity:.6"` : ""}><summary><div><b>${label}${esc(S.names[e.player_id] || "Player")}${e.player_id === uid() ? " (you)" : ""}</b>
       <div class="muted small">${esc(curTxt)}</div></div><span class="chip ${e.status}">${e.status === "alive" ? "In" : e.status === "winner" ? "Winner" : "Out"}</span></summary><div class="hist">${hist}</div></details>`;
   }).join("");
-  return `<h2>Players</h2><div class="card"><div class="row"><b>${alive} in</b><span class="muted">${list.length - alive} out · ${list.length} paid</span></div></div>
+  return `<h2>Players</h2>${teamSummaryCard()}<div class="card"><div class="row"><b>${alive} in</b><span class="muted">${list.length - alive} out · ${list.length} paid</span></div></div>
     <div class="card" style="padding:4px 16px">${rows || `<p class="muted" style="padding:12px 0;margin:0">No paid players yet.</p>`}</div>
-    <p class="muted small">Tap a player to see their previous picks. Picks are revealed to everyone once the deadline passes.</p>`;
+    <p class="muted small">Each line shows the last 3 picks, newest last. Tap a player for the full list. Picks are revealed once the deadline passes.</p>`;
 }
 
 function viewPot() {
@@ -940,6 +965,37 @@ function admRecruit() {
   return `<div class="card"><h3>Find more players</h3><p class="muted small">Opens WhatsApp ready to send. You choose who to send it to. Uses the pot and time left as they are now.</p>
     <div class="two"><a class="sbtn on center" target="_blank" rel="noopener" href="${esc(link(a))}">Invite</a><a class="sbtn center" target="_blank" rel="noopener" href="${esc(link(b))}">Follow up</a></div></div>`;
 }
+function copyText(t) {
+  return navigator.clipboard.writeText(t).catch(() => {
+    const a = document.createElement("textarea"); a.value = t; a.style.position = "fixed"; a.style.opacity = "0"; document.body.appendChild(a); a.select();
+    try { document.execCommand("copy"); } finally { a.remove(); }
+  });
+}
+// WhatsApp-ready text. kind "picks": the current gameweek once picks are in. kind "survivors": after a settle, up to the gameweek just played.
+function admShareText(kind) {
+  const g = S.game; if (!g) return "";
+  const live = liveEntries(); const nm = (e) => S.names[e.player_id] || "Player";
+  if (kind === "survivors") {
+    const n = live.length;
+    const lines = live.map((e, i) => (i + 1) + ". " + nm(e) + " – " + trailOf(e.player_id, 3, g.current_gameweek).join(" | "));
+    return "Another week done and we're down to just *" + n + (n === 1 ? " survivor!*" : " survivors!*") + " \u{1F440}\n\n\u{1F44F} Well done to those who made it through!\n\n*\u{1F3C6} THE SURVIVORS*\n\n" + lines.join("\n");
+  }
+  const lines = live.map((e, i) => {
+    const has = S.picks.some((p) => p.player_id === e.player_id && p.gameweek === g.current_gameweek);
+    const t = has ? trailOf(e.player_id, 3) : trailOf(e.player_id, 2, g.current_gameweek).concat("No pick");
+    return (i + 1) + ". " + nm(e) + " – " + t.join(" | ");
+  });
+  const tc = teamCounts();
+  const sum = tc.rows.map((r) => r[0] + " – " + r[1]).concat(tc.none ? ["No pick – " + tc.none] : []);
+  return "All picks are in. Good luck everyone!\n\n" + lines.join("\n") + "\n\n\u{1F4CA} *GAMEWEEK " + g.current_gameweek + " TEAM SUMMARY*\n\n" + sum.join("\n");
+}
+function admShare(kind) {
+  const g = S.game; if (!g || g.status !== "running") return "";
+  const t = admShareText(kind); if (!t) return "";
+  const title = kind === "picks" ? "Share the picks" : "Share the survivors";
+  const sub = kind === "picks" ? "Picks are in. Copy the list and team summary to post." : "Copy the survivors list to post.";
+  return `<div class="card"><h3>${title}</h3><p class="muted small">${sub}</p><div class="two"><button class="sbtn on" data-act="admcopy" data-id="${kind}">Copy message</button><a class="sbtn center" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(t)}">WhatsApp</a></div></div>`;
+}
 function admPickBlock() {
   const g = S.game; const rows = ADM.picks || [];
   if (!rows.length) return `<div class="card"><h3>Picks</h3><p class="muted small" style="margin:0">No paid players yet.</p></div>`;
@@ -1046,11 +1102,11 @@ function admNow() {
       : `<div class="card"><p>Delaying moves the game to gameweek ${g.start_gameweek + 1} and clears any picks made for this one. Players who pay in the meantime are included.</p><button class="btn" data-act="admdelay">Delay start by one gameweek</button></div>`;
   } else if (!pass) {
     title = "Picks open"; sub = "Gameweek " + g.current_gameweek + " closes " + (dl ? when(dl) : "once kick-off times are set") + ".";
-    body = admFxWarn() + admBuybacks() + admPickBlock();
+    body = (g.current_gameweek > g.start_gameweek ? admShare("survivors") : "") + admFxWarn() + admBuybacks() + admPickBlock();
   } else {
     title = scheduled ? "Enter results" : "Ready to settle";
     sub = scheduled ? scheduled + " match" + (scheduled === 1 ? "" : "es") + " still need a score." : "Every match has a result. Settle to move the game on.";
-    body = admFxWarn() + admResults() + admPreview() + admSettle(scheduled);
+    body = admShare("picks") + admFxWarn() + admResults() + admPreview() + admSettle(scheduled);
   }
   return `<div class="card red"><div class="eyebrow">${esc(gname(g))}${g.current_gameweek !== g.start_gameweek ? " · now on gameweek " + g.current_gameweek : ""}</div><div class="hname" style="font-size:26px">${esc(title)}</div><div class="hsub">${esc(sub)}</div></div>${body}`;
 }
@@ -1294,6 +1350,7 @@ document.addEventListener("click", async (ev) => {
     toast("Password reset for " + name);
   }
   else if (a === "admedit") { ADM.edit = Number(b.dataset.id); render(); }
+  else if (a === "admcopy") { await copyText(admShareText(b.dataset.id)); toast("Copied. Paste it into WhatsApp."); }
   else if (a === "share") { shareApp(); }
   else if (a === "copylink") { copyLink(); }
   else if (a === "qrtoggle") { const box = b.closest(".card").querySelector(".qrbox"); box.hidden = !box.hidden; b.textContent = box.hidden ? "Show QR code" : "Hide QR code"; }
