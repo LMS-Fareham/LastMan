@@ -724,8 +724,10 @@ function viewRules() {
 
 function viewProfile() {
   const email = S.session?.user?.email || "";
-  return `${S.profile?.is_admin ? `<button class="btn" data-act="admin" style="margin:4px 0 16px">Admin tools</button>` : ""}<h2>Profile</h2><div class="card"><div class="stat"><span class="muted">Name</span><b>${esc(S.profile?.display_name || "")}</b></div>
-    <div class="stat"><span class="muted">Email</span><b>${esc(email)}</b></div></div>
+  return `${S.profile?.is_admin ? `<button class="btn" data-act="admin" style="margin:4px 0 16px">Admin tools</button>` : ""}<h2>Profile</h2><div class="card"><div class="stat"><span class="muted">Email</span><b>${esc(email)}</b></div></div>
+    <div class="card"><h3>Display name</h3><p class="muted small">Shown to other players. If you change it after paying, let ${ORGANISER_NAME} know so he can match your payment.</p><div id="namemsg"></div>
+    <form id="f-name" novalidate><input type="text" name="name" autocomplete="nickname" maxlength="40" value="${esc(S.profile?.display_name || "")}" required>
+      <button class="btn" type="submit">Save name</button></form></div>
     ${shareCard()}
     ${pushCard()}
     <div class="card"><h3>Mobile number</h3><p class="muted small">Only the organiser can see this. It is used to remind you on WhatsApp if you forget a pick.</p><div id="phmsg"></div>
@@ -1432,6 +1434,12 @@ document.addEventListener("submit", async (ev) => {
     if (!ph) return showMsg("phmsg", "err", "Please enter a UK mobile number, like 07123 456789.");
     btn.disabled = true; const r = await sb.rpc("set_my_phone", { p_phone: ph }); btn.disabled = false;
     if (r.error) showMsg("phmsg", "err", friendly(r.error)); else { S.phone = ph; showMsg("phmsg", "ok", "Number saved."); }
+  } else if (f.id === "f-name") {
+    const nm = String(fd.get("name") || "").trim().replace(/\s+/g, " ");
+    if (nm.length < 2) return showMsg("namemsg", "err", "Please enter a name of at least 2 characters.");
+    btn.disabled = true; const r = await sb.rpc("set_my_name", { p_name: nm }); btn.disabled = false;
+    if (r.error) return showMsg("namemsg", "err", friendly(r.error));
+    toast("Name saved"); await refresh();
   } else if (f.id === "f-create") {
     admRun(() => sb.rpc("admin_create_game", { p_name: "Gameweek " + Number(fd.get("start")), p_start: Number(fd.get("start")) }), "Game created");
   } else if (f.id === "f-fx") {
