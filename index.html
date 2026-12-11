@@ -698,7 +698,7 @@ function viewRules() {
     <h3 style="margin-top:0">The game</h3>
     <p>Pick one Premier League team to win each gameweek. Win and you stay in. Draw, lose or forget to pick and you're out. You can change your pick until the deadline.</p>
     <h3>Deadline</h3>
-    <p>The first kick-off of the gameweek, UK time. That's the Friday kick-off if there is a Friday match. Other players' picks stay hidden until then. There's no WhatsApp group, so check the app before each deadline.</p>
+    <p>The first kick-off of the gameweek, UK time. That's the Friday kick-off if there is a Friday match. Other players' picks stay hidden until then. The organiser keeps a backup record of picks. There's no WhatsApp group, so check the app before each deadline.</p>
     <h3>One use per team</h3>
     <p>You can't pick a team twice. Used teams disappear from your list. After all 20, the list resets.</p>
     <h3>Buy-backs</h3>
@@ -997,6 +997,14 @@ function admShare(kind) {
   const sub = kind === "picks" ? "Picks are in. Copy the list and team summary to post." : "Copy the survivors list to post.";
   return `<div class="card"><h3>${title}</h3><p class="muted small">${sub}</p><div class="two"><button class="sbtn on" data-act="admcopy" data-id="${kind}">Copy message</button><a class="sbtn center" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(t)}">WhatsApp</a></div></div>`;
 }
+const markExported = () => { try { localStorage.setItem("lms-last-export", String(Date.now())); } catch (e) {} document.querySelectorAll("[data-backupcard]").forEach((n) => n.remove()); };
+// Shown once a deadline has passed, until you download a backup on this device.
+function admBackupCard() {
+  const g = S.game; if (!g || !["entries_open", "running"].includes(g.status) || !passed()) return "";
+  let last = 0; try { last = Number(localStorage.getItem("lms-last-export") || 0); } catch (e) {}
+  if (last > deadline().getTime()) return "";
+  return `<div class="card" data-backupcard><h3>Download your backup</h3><p class="muted small">Picks are now locked. Keep a copy so you can carry on by hand if you ever need to.</p><button class="btn" data-act="admexport">Download Excel backup</button></div>`;
+}
 function admPickBlock() {
   const g = S.game; const rows = ADM.picks || [];
   if (!rows.length) return `<div class="card"><h3>Picks</h3><p class="muted small" style="margin:0">No paid players yet.</p></div>`;
@@ -1098,16 +1106,16 @@ function admNow() {
   } else if (g.status === "entries_open") {
     const ok = paidN >= g.min_entrants;
     title = ok ? "Ready to start" : "Not enough players"; sub = paidN + " paid, " + g.min_entrants + " needed.";
-    body = ok
+    body = admBackupCard() + (ok
       ? `<div class="card"><p>The first deadline has passed. Starting the game holds anyone who has not paid.</p><button class="btn" data-act="admstart">Start game</button></div>`
-      : `<div class="card"><p>Delaying moves the game to gameweek ${g.start_gameweek + 1} and clears any picks made for this one. Players who pay in the meantime are included.</p><button class="btn" data-act="admdelay">Delay start by one gameweek</button></div>`;
+      : `<div class="card"><p>Delaying moves the game to gameweek ${g.start_gameweek + 1} and clears any picks made for this one. Players who pay in the meantime are included.</p><button class="btn" data-act="admdelay">Delay start by one gameweek</button></div>`);
   } else if (!pass) {
     title = "Picks open"; sub = "Gameweek " + g.current_gameweek + " closes " + (dl ? when(dl) : "once kick-off times are set") + ".";
     body = (g.current_gameweek > g.start_gameweek ? admShare("survivors") : "") + admFxWarn() + admBuybacks() + admPickBlock();
   } else {
     title = scheduled ? "Enter results" : "Ready to settle";
     sub = scheduled ? scheduled + " match" + (scheduled === 1 ? "" : "es") + " still need a score." : "Every match has a result. Settle to move the game on.";
-    body = admShare("picks") + admFxWarn() + admResults() + admPreview() + admSettle(scheduled);
+    body = admBackupCard() + admShare("picks") + admFxWarn() + admResults() + admPreview() + admSettle(scheduled);
   }
   return `<div class="card red"><div class="eyebrow">${esc(gname(g))}${g.current_gameweek !== g.start_gameweek ? " · now on gameweek " + g.current_gameweek : ""}</div><div class="hname" style="font-size:26px">${esc(title)}</div><div class="hsub">${esc(sub)}</div></div>${body}`;
 }
@@ -1136,7 +1144,7 @@ function admFixtures() {
 
 function admMore() {
   const log = ADM.log.map((a) => `<div class="stat"><span>${esc(a.action.replace(/_/g, " "))}</span><span class="muted small">${esc(when(a.at))}</span></div>`).join("");
-  return `<div class="card"><h3>Backup</h3><p class="muted small">Free Supabase projects have no automatic backups, so download a copy now and then and keep it somewhere safe. The Excel file has sheets for games and pot, entries, buy-backs, picks (only for gameweeks past their deadline), fixtures and the admin log. No emails are included.</p>
+  return `<div class="card"><h3>Backup</h3><p class="muted small">Free Supabase projects have no automatic backups, so download a copy now and then and keep it somewhere safe. The Excel file has sheets for games and pot, entries, buy-backs, picks with the time each was saved and last changed. Picks for the open gameweek are included and marked Locked: No, because they can still change, so take a backup just after every deadline, fixtures and the admin log. No emails are included.</p>
     <button class="btn" data-act="admexport">Download Excel backup</button>
     <button class="link" data-act="admexportjson">Download raw data (JSON) instead</button></div>
     ${admPayouts()}
@@ -1186,7 +1194,7 @@ async function exportXlsx() {
       "Game": gn[k.game_id], "Player": pn[k.player_id], "Back in for gameweek": k.gameweek, "Fee": Number(k.fee), "Paid": yn(k.paid),
       "Paid at": dt(k.paid_at), "Bought back at": dt(k.created_at), "Out in gameweek": k.prev_out_gameweek ?? "", "Out because": k.prev_out_reason ?? "" }))
       .sort((a, b) => a.Game.localeCompare(b.Game) || a["Back in for gameweek"] - b["Back in for gameweek"] || a.Player.localeCompare(b.Player));
-    const picks = d.picks.map((p) => ({ "Game": gn[p.game_id], "Gameweek": p.gameweek, "Player": pn[p.player_id], "Team": tn(p.team_id), "Result": p.outcome, "Cycle": p.cycle }))
+    const picks = d.picks.map((p) => ({ "Game": gn[p.game_id], "Gameweek": p.gameweek, "Player": pn[p.player_id], "Team": tn(p.team_id), "Result": p.outcome, "Cycle": p.cycle, "First saved": dt(p.created_at), "Last changed": dt(p.updated_at), "Locked": p.locked === false ? "No, can still change" : "Yes" }))
       .sort((a, b) => a.Game.localeCompare(b.Game) || a.Gameweek - b.Gameweek || a.Player.localeCompare(b.Player));
     const fixtures = d.fixtures.map((f) => ({ "Gameweek": f.gameweek, "Kick-off (UK)": f.kickoff ? dt(f.kickoff) : "Time to be confirmed", "Home": tn(f.home_team_id), "Away": tn(f.away_team_id),
       "Status": f.status, "Score": f.status === "played" ? f.home_goals + "-" + f.away_goals : "", _k: f.kickoff || "9" }))
@@ -1197,11 +1205,11 @@ async function exportXlsx() {
     add("Games", games, ["Game", "Status", "Start gameweek", "Current gameweek", "New player fee", "Renewal fee", "Rolled in", "Total pot", "Winner's pot", CLUB_LABEL]);
     add("Entries", entries, ["Game", "Player", "Type", "Fee due", "Paid", "Status", "Out in gameweek", "Out because", "Paid at"]);
     add("Buy-backs", buybacks, ["Game", "Player", "Back in for gameweek", "Fee", "Paid", "Paid at", "Bought back at", "Out in gameweek", "Out because"]);
-    add("Picks", picks, ["Game", "Gameweek", "Player", "Team", "Result", "Cycle"]);
+    add("Picks", picks, ["Game", "Gameweek", "Player", "Team", "Result", "Cycle", "First saved", "Last changed", "Locked"]);
     add("Fixtures", fixtures, ["Gameweek", "Kick-off (UK)", "Home", "Away", "Status", "Score"]);
     add("Admin log", audit, ["When (UK)", "Action", "Detail"]);
     X.writeFile(wb, "LMS-backup-" + backupDate() + ".xlsx");
-    toast("Excel file downloaded.");
+    markExported(); toast("Excel file downloaded.");
   } catch (e) { toast(friendly(e)); }
 }
 
@@ -1389,7 +1397,7 @@ document.addEventListener("click", async (ev) => {
     if (r.error) return toast(friendly(r.error));
     const blob = new Blob([JSON.stringify(r.data, null, 2)], { type: "application/json" });
     const link = document.createElement("a"); link.href = URL.createObjectURL(blob);
-    link.download = "LMS-backup-" + backupDate() + ".json"; link.click();
+    link.download = "LMS-backup-" + backupDate() + ".json"; link.click(); markExported();
     setTimeout(() => URL.revokeObjectURL(link.href), 4000);
   }
   else if (a === "signout") { await doSignOut(); }
