@@ -299,6 +299,7 @@ async function refresh(silent) {
   try {
     S.loadError = "";
     await loadData();
+    if (S.tab === "admin" && S.profile && S.profile.is_admin) await admLoad();
     if (!S.push) pushState();
   } catch (e) {
     const m = (e && e.message) || "";
@@ -1481,7 +1482,7 @@ sb.auth.onAuthStateChange((event, session) => {
   if (event === "INITIAL_SESSION") return; // start() below handles the first load
   const had = !!S.session; S.session = session;
   setTimeout(() => {
-    if (session) { if (!had) { S.loading = true; S.tab = "week"; render(); refresh(); } }
+    if (session) { if (!had) { S.loading = true; render(); refresh(); } }
     else { S.profile = null; S.game = null; S.entries = []; S.picks = []; render(); }
   }, 0);
 });
@@ -1510,7 +1511,7 @@ document.addEventListener("visibilitychange", async () => {
   document.addEventListener("touchend", () => {
     if (y0 !== null && dy > THRESH && window.scrollY <= 0) {
       bar().textContent = "Refreshing..."; bar().style.opacity = 1;
-      try { sessionStorage.setItem("lms-tab", S.tab === "admin" ? "profile" : S.tab); } catch (e) {}
+      try { sessionStorage.setItem("lms-tab", S.tab); sessionStorage.setItem("lms-admsec", ADM.sec); } catch (e) {}
       setTimeout(() => location.reload(), 150);
     } else if (el) el.style.opacity = 0;
     y0 = null; dy = 0;
@@ -1518,7 +1519,7 @@ document.addEventListener("visibilitychange", async () => {
 })();
 
 (async function start() {
-  try { const t = sessionStorage.getItem("lms-tab"); if (t) { S.tab = t; sessionStorage.removeItem("lms-tab"); } } catch (e) {}
+  try { const t = sessionStorage.getItem("lms-tab"); if (t) { S.tab = t; sessionStorage.removeItem("lms-tab"); const sc = sessionStorage.getItem("lms-admsec"); if (sc) ADM.sec = sc; } } catch (e) {}
   const { data } = await sb.auth.getSession();
   S.session = data.session;
   if (S.session) { S.loading = true; render(); await refresh(); } else { S.loading = false; render(); }
