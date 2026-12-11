@@ -696,29 +696,29 @@ function homeSteps() {
 function viewRules() {
   return `<h2>How it works</h2><div class="card rules">
     <h3 style="margin-top:0">The game</h3>
-    <p>Pick one Premier League team to win each gameweek. Win and you stay in. Draw, lose or forget to pick and you're out. You can change your pick until the deadline.</p>
+    <p>Pick one team to win each gameweek. Win and you're through. Draw, lose or forget to pick and you're out. You can change your pick until the deadline.</p>
     <h3>Deadline</h3>
-    <p>The first kick-off of the gameweek, UK time. That's the Friday kick-off if there is a Friday match. Other players' picks stay hidden until then. The organiser keeps a backup record of picks. There's no WhatsApp group, so check the app before each deadline.</p>
+    <p>The first kick-off of the gameweek, shown in the app (Friday, if there's a Friday match). Other players' picks stay hidden until then, and the organiser keeps a backup record. There's no WhatsApp group to save you from needing another one, so check the app.</p>
     <h3>One use per team</h3>
-    <p>You can't pick a team twice. Used teams disappear from your list. After all 20, the list resets.</p>
+    <p>No picking Liverpool every week, sorry. Used teams drop off your list after each gameweek, and after all 20 it resets.</p>
     <h3>Buy-backs</h3>
-    <p>If you're knocked out in the first 2 gameweeks, you can buy back in before the next deadline for what you paid to enter. You can do it each time you go out in those 2 weeks. Used teams stay used. It counts once the organiser has marked you paid. After that, once you're out you're out.</p>
+    <p>Knocked out in the first 2 gameweeks of a game? A gameweek is a round of fixtures, not a calendar week${S.game ? " (this game: " + S.game.start_gameweek + " and " + (S.game.start_gameweek + 1) + ")" : ""}. You can buy back in before the next deadline for what you paid to enter, every time you go out in those 2 gameweeks. Used teams stay used. It counts once the organiser has marked you paid. After that, out is out.</p>
     <h3>Blank gameweeks</h3>
-    <p>A team with no match that week isn't on your list, and stays available for later.</p>
+    <p>No match that week? That team isn't on your list and stays available for later.</p>
     <h3>Postponed matches</h3>
     <p>Your pick is void, you stay in, and the team goes back on your list.</p>
     <h3>Winning</h3>
-    <p>The last player standing wins, but a game can't finish until the first 2 gameweeks are done. If several are left after gameweek 38, they share the pot. After the first 2 gameweeks, if everyone goes out in the same week, the pot rolls over. Players re-enter for \u00a35 and new players pay \u00a315, then \u00a320, and so on.</p>
+    <p>Last player standing wins, but a game can't finish until the first 2 gameweeks are done. If several are left after the final gameweek, they share the pot. After the first 2 gameweeks, if everyone goes out in the same week, the pot rolls over. Returning players re-enter for \u00a35 and new players pay \u00a315, then \u00a320, and so on.</p>
     <h3>Starting</h3>
-    <p>A game needs 2 paid players. You can pick as soon as you join, but it only counts once you're marked as paid, before the first deadline. Unpaid entries are held and carry into the next game.</p>
+    <p>A game needs 2 paid players. You can pick as soon as you join, but it only counts once you're marked as paid before the first deadline. Unpaid entries are held for the next game.</p>
     <h3>The money</h3>
-    <p>\u00a310 entry. 75% goes to the winner and 25% to the Fareham Knights U10s, with nothing taken for running costs. Buy-backs go into the pot. Collctiv's optional admin fee doesn't go to the pot. The Pot tab shows the split.</p>
+    <p>\u00a310 entry. 75% goes to the winner and 25% to the Fareham Knights U10s, with nothing taken for running costs. Buy-backs go into the pot. Collctiv's optional admin fee goes to Collctiv, not the pot. The Pot tab shows the split.</p>
     <h3>Reminders (optional)</h3>
-    <p>Add the app to your Home Screen and turn on reminders in Profile. You'll get a nudge 24 and 3 hours before the deadline, but never between 9pm and 8am. Reminders are a courtesy, so check the deadline yourself.</p>
+    <p>Add the app to your Home Screen and turn on reminders in Profile for a nudge 24 and 3 hours before the deadline, never between 9pm and 8am. They're a courtesy, so check the deadline yourself.</p>
     ${homeSteps()}
     <p class="muted small">Installing the app on your Home Screen helps notifications work reliably. If you haven't, the organiser may send you a reminder on WhatsApp using the number you gave at sign-up. Only the organiser can see it, and you can change it in Profile.</p>
     <h3>Forgotten password</h3>
-    <p>Tap the WhatsApp link on the sign-in screen and Ant will reset it.</p>
+    <p>It happens. Tap the WhatsApp link on the sign-in screen and Ant will reset it.</p>
   </div>`;
 }
 
