@@ -270,7 +270,7 @@ async function loadData() {
   if (g) {
     const [en, pk, gw, fx] = await Promise.all([
       sb.from("entries").select("*").eq("game_id", g.id),
-      sb.from("picks").select("*").eq("game_id", g.id),
+      fetchAllPicks(g.id),
       sb.from("gameweeks").select("*").eq("number", g.current_gameweek).maybeSingle(),
       sb.from("fixtures").select("*").eq("gameweek", g.current_gameweek).order("kickoff", { nullsFirst: false })
     ]);
@@ -293,6 +293,17 @@ async function loadData() {
     const myPick = S.picks.find((p) => p.player_id === id && p.gameweek === g.current_gameweek);
     S.sel = myPick ? myPick.team_id : null;
   }
+}
+// The API returns at most 1000 rows a request, so read picks in pages.
+async function fetchAllPicks(gameId) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const r = await sb.from("picks").select("*").eq("game_id", gameId).order("id").range(from, from + 999);
+    if (r.error) return r;
+    out.push(...r.data);
+    if (r.data.length < 1000) break;
+  }
+  return { data: out, error: null };
 }
 async function refresh(silent) {
   if (!S.session) return;
@@ -902,7 +913,7 @@ function admPlayers() {
 
 function joinMsg(name) {
   const g = S.game; const dl = S.gw && S.gw.deadline ? when(S.gw.deadline) : "";
-  return "Hi " + fnameOf(name) + ", it's " + fnameOf(S.profile && S.profile.display_name) + ". You've signed up but haven't joined yet. Tap Join in the app, then pay " + gbp(g.entry_fee) + ": " + PAY_URL + (dl ? " Picks close " + dl + "." : "") + " " + APP_URL;
+  return "Hi " + fnameOf(name) + ", it's " + fnameOf(S.profile && S.profile.display_name) + ". You've signed up but haven't joined yet. Tap Join in the app, then pay " + (g.previous_game_id ? gbp(g.renewal_fee) + " if you played last time, or " + gbp(g.entry_fee) + " if not" : gbp(g.entry_fee)) + ": " + PAY_URL + (dl ? " Picks close " + dl + "." : "") + " " + APP_URL;
 }
 function admNotJoined() {
   const g = S.game;
@@ -1006,6 +1017,21 @@ function admBackupCard() {
   let last = 0; try { last = Number(localStorage.getItem("lms-last-export") || 0); } catch (e) {}
   if (last > deadline().getTime()) return "";
   return `<div class="card" data-backupcard><h3>Download your backup</h3><p class="muted small">Picks are now locked. Keep a copy so you can carry on by hand if you ever need to.</p><button class="btn" data-act="admexport">Download Excel backup</button></div>`;
+}
+// Players who went out last gameweek and can still buy back in. Display only: the database decides who really can.
+function admBuybackNudge() {
+  const g = S.game; if (!g || g.status !== "running" || passed() || !(S.gw && S.gw.deadline)) return "";
+  const gone = S.entries.filter((e) => e.paid && e.status === "out" && e.out_gameweek === g.current_gameweek - 1 && e.out_gameweek <= g.start_gameweek + 1
+    && !ADM.bb.some((k) => k.player_id === e.player_id && k.gameweek === g.current_gameweek)).sort(byName);
+  if (!gone.length) return "";
+  const left = timeLeft(S.gw.deadline), me = fnameOf(S.profile && S.profile.display_name);
+  const rows = gone.map((e) => {
+    const ph = ADM.contacts[e.player_id], nm = S.names[e.player_id] || "Player";
+    const msg = "Hi " + fnameOf(nm) + ", it's " + me + ". You went out in gameweek " + e.out_gameweek + ", but you can buy back in for " + gbp(e.fee_due) + " before picks close in " + left + ". Open the app and tap Want back in? " + APP_URL;
+    return `<div class="rp"><div style="min-width:0"><b>${esc(nm)}</b><div class="muted small">${ph ? esc(ph) : "No mobile number saved"} · ${gbp(e.fee_due)}</div></div>
+      <div style="margin-left:auto">${ph ? `<a class="sbtn on" target="_blank" rel="noopener" href="${esc(waLink(ph, msg))}">Nudge</a>` : ""}</div></div>`;
+  }).join("");
+  return `<div class="card"><h3>Out, but can buy back in (${gone.length})</h3><p class="muted small">They can buy back in until picks close in ${esc(left)}.</p>${rows}</div>`;
 }
 function admPickBlock() {
   const g = S.game; const rows = ADM.picks || [];
@@ -1113,7 +1139,7 @@ function admNow() {
       : `<div class="card"><p>Delaying moves the game to gameweek ${g.start_gameweek + 1} and clears any picks made for this one. Players who pay in the meantime are included.</p><button class="btn" data-act="admdelay">Delay start by one gameweek</button></div>`);
   } else if (!pass) {
     title = "Picks open"; sub = "Gameweek " + g.current_gameweek + " closes " + (dl ? when(dl) : "once kick-off times are set") + ".";
-    body = (g.current_gameweek > g.start_gameweek ? admShare("survivors") : "") + admFxWarn() + admBuybacks() + admPickBlock();
+    body = (g.current_gameweek > g.start_gameweek ? admShare("survivors") : "") + admFxWarn() + admBuybacks() + admBuybackNudge() + admPickBlock();
   } else {
     title = scheduled ? "Enter results" : "Ready to settle";
     sub = scheduled ? scheduled + " match" + (scheduled === 1 ? "" : "es") + " still need a score." : "Every match has a result. Settle to move the game on.";
