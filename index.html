@@ -110,6 +110,10 @@ label{display:block;font-size:13px;color:var(--muted);margin:0 0 4px}
 .sharerow{display:flex;gap:8px;margin-top:4px}
 .sharerow .link{flex:1 1 0;width:auto}
 .qrbox{text-align:center;margin-top:8px}
+.rowbtn{display:block;width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left;padding:0;margin:8px 0;cursor:pointer}
+.modal{position:fixed;inset:0;z-index:40;display:flex;padding:16px}
+.modal .scrim{position:absolute;inset:0;background:rgba(0,0,0,.6)}
+.modal .box{position:relative;margin:auto;width:100%;max-width:420px;max-height:80vh;overflow:auto;background:var(--card);border:1.5px solid var(--line);border-radius:20px;padding:16px}
 .qrbox svg{width:100%;max-width:220px;height:auto;background:#fff;border-radius:12px}
 .fxk{text-align:center;font-size:13px;font-weight:700;color:var(--muted)}
 .team.sel::after{content:"\2713";margin-left:auto;color:var(--lime);font-weight:800;font-size:18px}
@@ -541,8 +545,10 @@ function howCard() {
     <div class="rp" style="align-items:flex-start"><span class="chip alive">2</span><div><b>Pick one team a week.</b><div class="muted small">Nobody sees it until the deadline.</div></div></div>
     <div class="rp" style="align-items:flex-start"><span class="chip alive">3</span><div><b>Last one standing wins ${g.winner_share_pct}%.</b><div class="muted small">The other ${100 - g.winner_share_pct}% goes to the Fareham Knights U10s.</div></div></div></div>`;
 }
+// Once picks are closed, everyone sees this gameweek's matches with scores as the organiser saves them.
+const liveFixtures = () => S.game && S.game.status === "running" && passed() ? fixturesPreview("Gameweek " + S.game.current_gameweek + " fixtures and scores") : "";
 function fixturesPreview(title) {
-  const list = S.fixtures.filter((f) => f.status !== "postponed");
+  const list = S.fixtures.slice();
   if (!list.length) return "";
   const dfmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long" });
   const tfmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -555,7 +561,7 @@ function fixturesPreview(title) {
   });
   const html = groups.map((gp) => `<div class="eyebrow muted" style="margin:12px 0 2px">${esc(gp.label)}</div>` + gp.rows.map((f) =>
     `<div class="rp" style="padding:8px 0"><span class="mono small" style="width:44px;color:var(--lime)">${f.kickoff ? tfmt.format(new Date(f.kickoff)) : "TBC"}</span>
-      <div style="flex:1;font-weight:600">${esc(S.teamName[f.home_team_id])} v ${esc(S.teamName[f.away_team_id])}</div></div>`).join("")).join("");
+      <div style="flex:1;font-weight:600">${esc(S.teamName[f.home_team_id])} v ${esc(S.teamName[f.away_team_id])}</div>${f.status === "played" ? `<b class="mono">${f.home_goals} - ${f.away_goals}</b>` : f.status === "postponed" ? `<span class="chip">Postponed</span>` : ""}</div>`).join("")).join("");
   return `<div class="card"><h3>${esc(title)}</h3>${html}</div>`;
 }
 
@@ -618,14 +624,14 @@ function viewWeek() {
   } else if (e.status === "out") {
     const mine = myPickNow();
     const bbCard = canBuyBack() ? `<div class="card red"><h3>Want back in?</h3><p style="margin:0 0 10px">Buy back in for <b>${gbp(e.fee_due)}</b>, what you paid to enter. Do it before ${esc(when(S.gw.deadline))}. Teams you have used stay used.</p><button class="btn" data-act="buyback" data-fee="${esc(e.fee_due)}" ${S.busy ? "disabled" : ""}>Buy back in for ${gbp(e.fee_due)}</button></div>` : "";
-    body = `${bbCard}<div class="card"><h3>You are out</h3><p style="margin:0">Out in gameweek ${e.out_gameweek}: ${esc(REASON[e.out_reason] || "")}. You can still follow the game on the Players tab.</p></div>${leftCard()}${historyCard()}`;
+    body = `${bbCard}<div class="card"><h3>You are out</h3><p style="margin:0">Out in gameweek ${e.out_gameweek}: ${esc(REASON[e.out_reason] || "")}. You can still follow the game on the Players tab.</p></div>${leftCard()}${liveFixtures()}${historyCard()}`;
   } else if (e.status === "winner") {
     body = `<div class="card red"><h3>You won</h3><p style="margin:0">Congratulations. The organiser will arrange your prize.</p></div>`;
   } else {
     const waiting = g.status === "entries_open" ? `<p class="muted small" style="margin:0 2px 14px">The game starts once the first deadline passes, as long as at least ${g.min_entrants} players have paid. You can make your pick now.</p>` : "";
     const pb = pendingBuyBack();
     const pbCard = pb && !passed() ? `<div class="card red"><h3>Buy-back payment due</h3><p style="margin:0">Please pay <b>${gbp(pb.fee)}</b> before the deadline below. You can pick now, but you are only back in once the organiser has marked you as paid.</p>${payButton(pb.fee)}</div>` : "";
-    body = `${pbCard}${heroCard()}${pickResultCard()}${deadlineCard()}${pickList()}${leftCard()}${historyCard()}${waiting}`;
+    body = `${pbCard}${heroCard()}${pickResultCard()}${deadlineCard()}${pickList()}${leftCard()}${liveFixtures()}${historyCard()}${waiting}`;
   }
   return head + promoCard() + phoneBanner + body + shareCard();
 }
@@ -637,19 +643,22 @@ const byName = (a, b) => (S.names[a.player_id] || "").localeCompare(S.names[b.pl
 const liveEntries = () => S.entries.filter((e) => e.paid && e.status !== "held" && e.status !== "out").sort(byName);
 function teamCounts() {
   const g = S.game, counts = {}; let none = 0;
+  const who = { 0: [] };
   liveEntries().forEach((e) => {
     const pk = S.picks.find((p) => p.player_id === e.player_id && p.gameweek === g.current_gameweek);
-    if (pk) counts[pk.team_id] = (counts[pk.team_id] || 0) + 1; else none++;
+    const nm = S.names[e.player_id] || "Player";
+    if (pk) { counts[pk.team_id] = (counts[pk.team_id] || 0) + 1; (who[pk.team_id] = who[pk.team_id] || []).push(nm); } else { none++; who[0].push(nm); }
   });
-  const rows = Object.keys(counts).map((id) => [S.teamName[id], counts[id]]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  S.who = who;
+  const rows = Object.keys(counts).map((id) => [S.teamName[id], counts[id], Number(id)]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return { rows, none };
 }
 function teamSummaryCard() {
   const g = S.game; if (!g || g.status !== "running" || !passed()) return "";
   const t = teamCounts(); if (!t.rows.length) return "";
   const max = Math.max(...t.rows.map((r) => r[1]));
-  const row = (n, c, col) => `<div style="margin:8px 0"><div class="row"><span>${esc(n)}</span><b class="mono">${c}</b></div><div style="height:6px;border-radius:99px;background:var(--card2);margin-top:4px;overflow:hidden"><div style="height:100%;width:${Math.round((c / max) * 100)}%;background:${col}"></div></div></div>`;
-  return `<div class="card"><h3>Gameweek ${g.current_gameweek} team summary</h3>${t.rows.map((r) => row(r[0], r[1], "var(--lime)")).join("")}${t.none ? row("No pick", t.none, "var(--coral)") : ""}</div>`;
+  const row = (n, c, col, id) => `<button class="rowbtn" data-act="teamwho" data-id="${id}"><div class="row"><span>${esc(n)}</span><b class="mono">${c}</b></div><div style="height:6px;border-radius:99px;background:var(--card2);margin-top:4px;overflow:hidden"><div style="height:100%;width:${Math.round((c / max) * 100)}%;background:${col}"></div></div></button>`;
+  return `<div class="card"><h3>Gameweek ${g.current_gameweek} team summary</h3><p class="muted small" style="margin:0 0 4px">Tap a team to see who picked it.</p>${t.rows.map((r) => row(r[0], r[1], "var(--lime)", r[2])).join("")}${t.none ? row("No pick", t.none, "var(--coral)", 0) : ""}</div>`;
 }
 function viewPlayers() {
   const g = S.game;
@@ -1260,6 +1269,12 @@ function render() {
   $app.innerHTML = `<header class="top"><div class="logo">LMS</div><h1>Fareham Knights<br>Last Man Standing</h1><button data-act="refresh" aria-label="Refresh">Refresh</button></header>
     <main class="${bar ? "withbar" : ""}">${body}</main>${bar}
     <nav class="tabs"><div class="in">${TABS.map(([k, l]) => `<button data-act="tab" data-id="${k}" class="${S.tab === k || (k === "profile" && S.tab === "admin") ? "on" : ""}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg>${l}</button>`).join("")}</div></nav>`;
+  if (S.teamModal !== null && S.teamModal !== undefined && S.who) {
+    const id = S.teamModal, names = (S.who[id] || []).slice().sort((a, b) => a.localeCompare(b));
+    const title = id === 0 ? "No pick" : (S.teamName[id] || "Team");
+    $app.insertAdjacentHTML("beforeend", `<div class="modal"><div class="scrim" data-act="closemodal"></div><div class="box"><div class="row"><h3 style="margin:0">${esc(title)}</h3><b class="mono">${names.length}</b></div>
+      <div style="margin:10px 0">${names.map((n) => `<div class="stat"><span>${esc(n)}</span></div>`).join("") || `<p class="muted small" style="margin:0">Nobody.</p>`}</div><button class="btn ghost" data-act="closemodal">Close</button></div></div>`);
+  }
   startCountdown();
 }
 function startCountdown() {
@@ -1306,7 +1321,9 @@ function showMsg(id, cls, text) { const el = document.getElementById(id); if (el
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act;
-  if (a === "tab") { S.tab = b.dataset.id; render(); window.scrollTo(0, 0); if (S.tab === "profile") pushState(); }
+  if (a === "tab") { S.tab = b.dataset.id; S.teamModal = null; render(); window.scrollTo(0, 0); if (S.tab === "profile") pushState(); }
+  else if (a === "teamwho") { S.teamModal = Number(b.dataset.id); render(); }
+  else if (a === "closemodal") { S.teamModal = null; render(); }
   else if (a === "pushon") enablePush();
   else if (a === "promohow") { S.promoHow = !S.promoHow; render(); }
   else if (a === "promono") { promoSet(b.dataset.id); render(); }
@@ -1559,6 +1576,15 @@ document.addEventListener("visibilitychange", async () => {
     y0 = null; dy = 0;
   });
 })();
+
+// While the app is open on a running game, check for new scores and results every 90 seconds. Redraws only if something changed.
+setInterval(async () => {
+  if (document.visibilityState !== "visible" || !S.session || !S.game || S.game.status !== "running" || !["week", "players", "pot"].includes(S.tab) || S.teamModal != null) return;
+  const sig = () => JSON.stringify([S.fixtures.map((f) => [f.id, f.status, f.home_goals, f.away_goals, f.kickoff]), S.entries.map((e) => [e.id, e.status, e.paid]), S.game && [S.game.current_gameweek, S.game.status], S.picks.length]);
+  const before = sig();
+  try { await loadData(); } catch (e) { return; }
+  if (sig() !== before) render();
+}, 90000);
 
 (async function start() {
   try { const t = sessionStorage.getItem("lms-tab"); if (t) { S.tab = t; sessionStorage.removeItem("lms-tab"); const sc = sessionStorage.getItem("lms-admsec"); if (sc) ADM.sec = sc; } } catch (e) {}
