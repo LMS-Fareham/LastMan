@@ -393,8 +393,10 @@ function oppFor(teamId) {
 // Display only. The database says how each pick is going (gameweek_live); players stay "in" until the gameweek is settled.
 const liveResult = (pid) => { const r = (S.live || []).find((x) => x.player_id === pid); return r ? r.result : null; };
 const outSoFar = (pid) => ["drew", "lost"].includes(liveResult(pid));
+// Display only. A match counts as chosen if any player picked one of its teams this gameweek.
+const fxChosen = (f) => !!S.game && S.picks.some((p) => p.gameweek === S.game.current_gameweek && (p.team_id === f.home_team_id || p.team_id === f.away_team_id));
 function lastMatchText() {
-  const fx = S.fixtures.filter((f) => f.status !== "postponed" && f.kickoff).sort((a, b) => new Date(b.kickoff) - new Date(a.kickoff))[0];
+  const fx = S.fixtures.filter((f) => f.status !== "postponed" && f.kickoff && fxChosen(f)).sort((a, b) => new Date(b.kickoff) - new Date(a.kickoff))[0];
   return fx ? S.teamName[fx.home_team_id] + " v " + S.teamName[fx.away_team_id] + ", " + when(fx.kickoff) : "";
 }
 function buyBackNote(fee) {
@@ -1098,7 +1100,7 @@ function admResults() {
     const label = `${esc(S.teamName[f.home_team_id])} v ${esc(S.teamName[f.away_team_id])}`;
     if (f.status === "played") return `<div class="rp"><div style="flex:1;min-width:0"><b>${label}</b></div><span class="mono">${f.home_goals} - ${f.away_goals}</span><button class="sbtn" data-act="admgoedit" data-id="${f.id}">Edit</button></div>`;
     if (f.status === "postponed") return `<div class="rp"><div style="flex:1;min-width:0"><b>${label}</b></div><span class="chip">Postponed</span><button class="sbtn" data-act="admgoedit" data-id="${f.id}">Edit</button></div>`;
-    return `<div class="rp fxrow" data-fid="${f.id}" data-ko="${esc(f.kickoff || "")}"><div style="flex:1;min-width:0"><b>${label}</b><div class="muted small">${esc(when(f.kickoff))}</div></div>
+    return `<div class="rp fxrow" data-fid="${f.id}" data-ko="${esc(f.kickoff || "")}"><div style="flex:1;min-width:0"><b>${label}</b><div class="muted small">${esc(when(f.kickoff))}${fxChosen(f) ? "" : " · <b>Not chosen</b>, nobody picked it"}</div></div>
       <input class="sc" name="hg" type="number" inputmode="numeric" pattern="[0-9]*" min="0" aria-label="Home goals"><span class="dash">-</span>
       <input class="sc" name="ag" type="number" inputmode="numeric" pattern="[0-9]*" min="0" aria-label="Away goals">
       <button class="sbtn" data-act="admpp" data-id="${f.id}" data-ko="${esc(f.kickoff || "")}">PP</button></div>`;
@@ -1135,7 +1137,8 @@ function admSettle(scheduled) {
   return `<div class="card"><p class="muted small">Settling marks every pick, puts players out and moves the game on. It cannot be undone.</p>
     ${scheduled ? "" : `<button class="btn ghost" style="margin-bottom:10px" data-act="admsettleprev">Preview settle</button>`}
     <button class="btn" data-act="admsettle" ${scheduled ? "disabled" : ""}>Settle gameweek ${S.game.current_gameweek}</button>
-    ${scheduled ? `<p class="muted small" style="margin:8px 0 0">Available once every match has a score or is marked postponed.</p>` : ""}</div>`;
+    ${scheduled ? `<p class="muted small" style="margin:8px 0 0">Available once every match that someone picked has a score or is marked postponed.</p>` : ""}
+    ${S.fixtures.some((f) => f.status === "scheduled" && !fxChosen(f)) ? `<p class="muted small" style="margin:8px 0 0">Matches nobody picked (marked Not chosen) do not hold up the settle.</p>` : ""}</div>`;
 }
 
 function admCreate() {
@@ -1163,7 +1166,7 @@ function admNow() {
   if (!g || g.status === "finished" || g.status === "rolled_over") return admEnded() + admPayouts() + admCreate();
   const paidN = ADM.players.filter((p) => p.entry_id && p.paid && p.entry_status !== "held").length;
   const dl = S.gw && S.gw.deadline; const pass = passed();
-  const scheduled = S.fixtures.filter((f) => f.status === "scheduled").length;
+  const scheduled = S.fixtures.filter((f) => f.status === "scheduled" && fxChosen(f)).length;
   let title, sub, body = "";
   if (g.status === "entries_open" && !pass) {
     title = "Entries open";
@@ -1180,7 +1183,7 @@ function admNow() {
     body = (g.current_gameweek > g.start_gameweek ? admShare("survivors") : "") + admFxWarn() + admBuybacks() + admBuybackNudge() + admPickBlock();
   } else {
     title = scheduled ? "Enter results" : "Ready to settle";
-    sub = scheduled ? scheduled + " match" + (scheduled === 1 ? "" : "es") + " still need a score." : "Every match has a result. Settle to move the game on.";
+    sub = scheduled ? scheduled + " match" + (scheduled === 1 ? "" : "es") + " that players picked still need a score." : "Every match that someone picked has a result. Settle to move the game on.";
     body = admBackupCard() + admShare("picks") + admFxWarn() + admResults() + admPreview() + admSettle(scheduled);
   }
   return `<div class="card red"><div class="eyebrow">${esc(gname(g))}${g.current_gameweek !== g.start_gameweek ? " · now on gameweek " + g.current_gameweek : ""}</div><div class="hname" style="font-size:26px">${esc(title)}</div><div class="hsub">${esc(sub)}</div></div>${body}`;
