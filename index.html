@@ -269,7 +269,7 @@ async function loadData() {
   S.winnersBy = {};
   win.data.forEach((w) => { (S.winnersBy[w.game_id] = S.winnersBy[w.game_id] || []).push(w.player_id); });
 
-  S.entries = []; S.picks = []; S.gw = null; S.fixtures = []; S.avail = []; S.money = null; S.moneyBy = {};
+  S.entries = []; S.picks = []; S.live = []; S.gw = null; S.fixtures = []; S.avail = []; S.money = null; S.moneyBy = {};
   const g = S.game;
   if (g) {
     const [en, pk, gw, fx] = await Promise.all([
@@ -280,6 +280,8 @@ async function loadData() {
     ]);
     for (const r of [en, pk, gw, fx]) if (r.error) throw r.error;
     S.entries = en.data; S.picks = pk.data; S.gw = gw.data; S.fixtures = fx.data.slice().sort(fxSort);
+    S.live = [];
+    if (g.status === "running" && passed()) { const lv = await sb.rpc("gameweek_live", { p_game: g.id }); S.live = lv.error ? [] : (lv.data || []); }
     const mine = S.entries.find((e) => e.player_id === id);
     if (mine && (mine.paid || g.status === "entries_open") && mine.status === "alive" && ["entries_open", "running"].includes(g.status)) {
       const av = await sb.rpc("my_available_teams", { p_game: g.id });
@@ -388,6 +390,18 @@ function oppFor(teamId) {
   return { home, opp: S.teamName[home ? f.away_team_id : f.home_team_id], kickoff: f.kickoff };
 }
 
+// Display only. The database says how each pick is going (gameweek_live); players stay "in" until the gameweek is settled.
+const liveResult = (pid) => { const r = (S.live || []).find((x) => x.player_id === pid); return r ? r.result : null; };
+const outSoFar = (pid) => ["drew", "lost"].includes(liveResult(pid));
+function lastMatchText() {
+  const fx = S.fixtures.filter((f) => f.status !== "postponed" && f.kickoff).sort((a, b) => new Date(b.kickoff) - new Date(a.kickoff))[0];
+  return fx ? S.teamName[fx.home_team_id] + " v " + S.teamName[fx.away_team_id] + ", " + when(fx.kickoff) : "";
+}
+function buyBackNote(fee) {
+  const g = S.game; if (!g || g.current_gameweek > g.start_gameweek + 1 || g.current_gameweek >= 38) return "";
+  const lm = lastMatchText();
+  return ` You can buy back in for ${gbp(fee)} once the gameweek is settled${lm ? " after the last match (" + esc(lm) + ")" : ""}, before the next deadline.`;
+}
 // Buy-backs: out in the first 2 gameweeks, and the next deadline has not passed.
 function canBuyBack() {
   const g = S.game, e = myEntry();
@@ -398,7 +412,7 @@ const pendingBuyBack = () => S.game ? S.myBuybacks.find((b) => b.gameweek === S.
 
 function deadlineCard() {
   const d = deadline();
-  const live = S.entries.filter((e) => e.paid && e.status !== "held" && e.status !== "out").length;
+  const live = S.entries.filter((e) => e.paid && e.status !== "held" && e.status !== "out" && !outSoFar(e.player_id)).length;
   const right = `<div class="tile"><span>${S.game.status === "running" ? "Still in" : "Players"}</span><b>${live}</b></div>`;
   if (!S.gw || !d) return `<div class="bento"><div class="tile wide"><span>Picks are not open yet</span><small>Kick-off times for gameweek ${S.game.current_gameweek} are not confirmed. Picks open once the organiser sets them.</small></div></div>`;
   if (passed()) return `<div class="bento"><div class="tile"><span>Picks closed</span><b class="sm">${esc(when(S.gw.deadline))}</b></div>${right}</div>`;
@@ -418,7 +432,12 @@ function pickResultCard() {
   const h = S.teamName[f.home_team_id], a = S.teamName[f.away_team_id];
   let line;
   if (mine.outcome !== "pending") line = `${esc(h)} ${f.home_goals ?? ""} - ${f.away_goals ?? ""} ${esc(a)}. Your pick: <b>${OUTCOME[mine.outcome]}</b>.`;
-  else if (f.status === "played") line = `Full time: ${esc(h)} <b>${f.home_goals} - ${f.away_goals}</b> ${esc(a)}. The organiser confirms who is through when the gameweek is settled.`;
+  else if (f.status === "played") {
+    const lr = liveResult(uid()), sc = `Full time: ${esc(h)} <b>${f.home_goals} - ${f.away_goals}</b> ${esc(a)}.`;
+    if (lr === "won") line = `${sc} Your pick won, so you're through.`;
+    else if (lr === "drew" || lr === "lost") { const e = myEntry(); line = `${sc} Your pick ${lr === "drew" ? "drew" : "lost"}, so you're out.` + (buyBackNote(e ? e.fee_due : 0) || " Thanks for playing."); }
+    else line = `${sc} The organiser confirms who is through when the gameweek is settled.`;
+  }
   else if (f.status === "postponed") line = `${esc(h)} v ${esc(a)} has been postponed. Your pick is void and you stay in.`;
   else line = `${esc(h)} v ${esc(a)} · ${esc(when(f.kickoff))}. Result to follow.`;
   return `<div class="card"><div class="eyebrow muted">Your match</div><p style="margin:4px 0 0">${line}</p></div>`;
@@ -546,6 +565,14 @@ function howCard() {
     <div class="rp" style="align-items:flex-start"><span class="chip alive">3</span><div><b>Last one standing wins ${g.winner_share_pct}%.</b><div class="muted small">The other ${100 - g.winner_share_pct}% goes to the Fareham Knights U10s.</div></div></div></div>`;
 }
 // Once picks are closed, everyone sees this gameweek's matches with scores as the organiser saves them.
+function outSoFarCard() {
+  const g = S.game; if (!g || g.status !== "running" || !passed()) return "";
+  const rows = (S.live || []).filter((r) => r.result === "drew" || r.result === "lost").map((r) => ({ n: S.names[r.player_id] || "Player", t: S.teamName[r.team_id] || "", r: r.result }))
+    .sort((a, b) => a.n.localeCompare(b.n));
+  if (!rows.length) return "";
+  return `<div class="card"><h3>Knocked out so far (${rows.length})</h3>${rows.map((x) => `<div class="stat"><span>${esc(x.n)} <span class="muted small">${esc(x.t)}</span></span><span class="chip out">${x.r === "drew" ? "Drew" : "Lost"}</span></div>`).join("")}
+    <p class="muted small" style="margin:8px 0 0">Made final when the organiser settles the gameweek, after the last match.${g.current_gameweek <= g.start_gameweek + 1 ? " Anyone out can then buy back in before the next deadline." : ""}</p></div>`;
+}
 const liveFixtures = () => S.game && S.game.status === "running" && passed() ? fixturesPreview("Gameweek " + S.game.current_gameweek + " fixtures and scores") : "";
 function fixturesPreview(title) {
   const list = S.fixtures.slice();
@@ -624,14 +651,14 @@ function viewWeek() {
   } else if (e.status === "out") {
     const mine = myPickNow();
     const bbCard = canBuyBack() ? `<div class="card red"><h3>Want back in?</h3><p style="margin:0 0 10px">Buy back in for <b>${gbp(e.fee_due)}</b>, what you paid to enter. Do it before ${esc(when(S.gw.deadline))}. Teams you have used stay used.</p><button class="btn" data-act="buyback" data-fee="${esc(e.fee_due)}" ${S.busy ? "disabled" : ""}>Buy back in for ${gbp(e.fee_due)}</button></div>` : "";
-    body = `${bbCard}<div class="card"><h3>You are out</h3><p style="margin:0">Out in gameweek ${e.out_gameweek}: ${esc(REASON[e.out_reason] || "")}. You can still follow the game on the Players tab.</p></div>${leftCard()}${liveFixtures()}${historyCard()}`;
+    body = `${bbCard}<div class="card"><h3>You are out</h3><p style="margin:0">Out in gameweek ${e.out_gameweek}: ${esc(REASON[e.out_reason] || "")}. You can still follow the game on the Players tab.</p></div>${leftCard()}${outSoFarCard()}${liveFixtures()}${historyCard()}`;
   } else if (e.status === "winner") {
     body = `<div class="card red"><h3>You won</h3><p style="margin:0">Congratulations. The organiser will arrange your prize.</p></div>`;
   } else {
     const waiting = g.status === "entries_open" ? `<p class="muted small" style="margin:0 2px 14px">The game starts once the first deadline passes, as long as at least ${g.min_entrants} players have paid. You can make your pick now.</p>` : "";
     const pb = pendingBuyBack();
     const pbCard = pb && !passed() ? `<div class="card red"><h3>Buy-back payment due</h3><p style="margin:0">Please pay <b>${gbp(pb.fee)}</b> before the deadline below. You can pick now, but you are only back in once the organiser has marked you as paid.</p>${payButton(pb.fee)}</div>` : "";
-    body = `${pbCard}${heroCard()}${pickResultCard()}${deadlineCard()}${pickList()}${leftCard()}${liveFixtures()}${historyCard()}${waiting}`;
+    body = `${pbCard}${heroCard()}${pickResultCard()}${deadlineCard()}${pickList()}${leftCard()}${outSoFarCard()}${liveFixtures()}${historyCard()}${waiting}`;
   }
   return head + promoCard() + phoneBanner + body + shareCard();
 }
@@ -667,7 +694,7 @@ function viewPlayers() {
   const rank = { winner: 0, alive: 1, out: 2 };
   list.sort((a, b) => (rank[a.status] - rank[b.status]) || ((b.out_gameweek || 0) - (a.out_gameweek || 0)) ||
     (S.names[a.player_id] || "").localeCompare(S.names[b.player_id] || ""));
-  const alive = list.filter((e) => e.status !== "out").length;
+  const alive = list.filter((e) => e.status !== "out" && !outSoFar(e.player_id)).length;
   let num = 0;
   const rows = list.map((e) => {
     const pks = S.picks.filter((p) => p.player_id === e.player_id).sort((a, b) => b.gameweek - a.gameweek);
@@ -676,12 +703,14 @@ function viewPlayers() {
     const open = ["entries_open", "running"].includes(g.status);
     if (e.status !== "out" && open && !cur) trail.push(passed() ? "No pick" : "hidden");
     let curTxt = trail.join(" | ");
+    const so = e.status !== "out" && outSoFar(e.player_id);
+    if (so) curTxt = (curTxt ? curTxt + " · " : "") + (liveResult(e.player_id) === "drew" ? "Drew" : "Lost") + ", out once settled";
     if (e.status === "out") curTxt = (curTxt ? curTxt + " · " : "") + "Out in GW" + e.out_gameweek + " · " + (REASON[e.out_reason] || "");
     else if (!curTxt || curTxt === "hidden") curTxt = "Pick hidden until deadline";
-    const label = e.status === "out" ? "" : ++num + ". ";
+    const label = e.status === "out" || so ? "" : ++num + ". ";
     const hist = pks.length ? pks.map((p) => `<div><span>GW${p.gameweek} · ${esc(S.teamName[p.team_id])}</span><span class="chip ${p.outcome}">${OUTCOME[p.outcome]}</span></div>`).join("") : `<div><span>No picks to show yet</span></div>`;
-    return `<details${e.status === "out" ? ` style="opacity:.6"` : ""}><summary><div><b>${label}${esc(S.names[e.player_id] || "Player")}${e.player_id === uid() ? " (you)" : ""}</b>
-      <div class="muted small">${esc(curTxt)}</div></div><span class="chip ${e.status}">${e.status === "alive" ? "In" : e.status === "winner" ? "Winner" : "Out"}</span></summary><div class="hist">${hist}</div></details>`;
+    return `<details${e.status === "out" || so ? ` style="opacity:.6"` : ""}><summary><div><b>${label}${esc(S.names[e.player_id] || "Player")}${e.player_id === uid() ? " (you)" : ""}</b>
+      <div class="muted small">${esc(curTxt)}</div></div><span class="chip ${so ? "out" : e.status}">${so ? "Out" : e.status === "alive" ? "In" : e.status === "winner" ? "Winner" : "Out"}</span></summary><div class="hist">${hist}</div></details>`;
   }).join("");
   return `<h2>Players</h2>${teamSummaryCard()}<div class="card"><div class="row"><b>${alive} in</b><span class="muted">${list.length - alive} out · ${list.length} paid</span></div></div>
     <div class="card" style="padding:4px 16px">${rows || `<p class="muted" style="padding:12px 0;margin:0">No paid players yet.</p>`}</div>
