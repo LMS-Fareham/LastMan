@@ -1073,6 +1073,9 @@ function admBuybackNudge() {
   }).join("");
   return `<div class="card"><h3>Out, but can buy back in (${gone.length})</h3><p class="muted small">They can buy back in until picks close in ${esc(left)}.</p>${rows}</div>`;
 }
+function nudgeKey() { return "lms-nudged-" + (S.game ? S.game.id + "-" + S.game.current_gameweek : "x"); }
+function nudgedSet() { try { return new Set(JSON.parse(localStorage.getItem(nudgeKey()) || "[]")); } catch (e) { return new Set(); } }
+function markNudged(id) { try { const x = nudgedSet(); x.add(id); localStorage.setItem(nudgeKey(), JSON.stringify([...x])); } catch (e) {} }
 function admPickBlock() {
   const g = S.game; const rows = ADM.picks || [];
   if (!rows.length) return `<div class="card"><h3>Picks</h3><p class="muted small" style="margin:0">No paid players yet.</p></div>`;
@@ -1083,9 +1086,12 @@ function admPickBlock() {
   const me = fnameOf(S.profile && S.profile.display_name);
   const list = todo.map((r) => {
     const ph = ADM.contacts[r.player_id]; const nm = nameOf(r.player_id);
-    const msg = "Hi " + fnameOf(nm) + ", it's " + me + ". Gameweek " + g.current_gameweek + " picks close in " + (S.gw && S.gw.deadline ? timeLeft(S.gw.deadline) : "a short while") + (dl ? " (" + dl + ")" : "") + " and your pick isn't in yet. " + APP_URL + (unpaidTag(r.player_id) ? " Payment still needed: " + PAY_URL : "");
+    const again = nudgedSet().has(r.player_id), tl = (S.gw && S.gw.deadline ? timeLeft(S.gw.deadline) : "a short while") + (dl ? " (" + dl + ")" : "");
+    const msg = "Hi " + fnameOf(nm) + ", it's " + me + ". " + (again || g.current_gameweek <= g.start_gameweek
+      ? "Your gameweek " + g.current_gameweek + " pick still isn't in, and picks close in " + tl + ". "
+      : "Well done, you're through to gameweek " + g.current_gameweek + ". Make sure your pick is in before picks close in " + tl + ". ") + APP_URL + (unpaidTag(r.player_id) ? " Payment still needed: " + PAY_URL : "");
     return `<div class="rp"><div style="min-width:0"><b>${esc(nm)}</b>${esc(unpaidTag(r.player_id))}<div class="muted small">${ph ? esc(ph) : "No mobile number saved"}${ADM.push ? (ADM.push[r.player_id] ? " · reminders on" : " · reminders off") : ""}</div></div>
-      <div style="margin-left:auto">${ph ? `<a class="sbtn on" href="${esc(waLink(ph, msg))}" target="_blank" rel="noopener">Nudge</a>` : ""}</div></div>`;
+      <div style="margin-left:auto">${ph ? `<a class="sbtn on" data-act="nudged" data-id="${r.player_id}" href="${esc(waLink(ph, msg))}" target="_blank" rel="noopener">${again ? "Nudge again" : "Nudge"}</a>` : ""}</div></div>`;
   }).join("");
   const pct = Math.round((done.length / rows.length) * 100);
   return `<div class="card"><div class="row"><h3 style="margin:0">Picks for gameweek ${g.current_gameweek}</h3><b class="mono">${done.length}/${rows.length}</b></div>
@@ -1354,6 +1360,7 @@ document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act;
   if (a === "tab") { S.tab = b.dataset.id; S.teamModal = null; render(); window.scrollTo(0, 0); if (S.tab === "profile") pushState(); }
+  else if (a === "nudged") { markNudged(b.dataset.id); setTimeout(render, 400); }
   else if (a === "teamwho") { S.teamModal = Number(b.dataset.id); render(); }
   else if (a === "closemodal") { S.teamModal = null; render(); }
   else if (a === "pushon") enablePush();
