@@ -269,7 +269,7 @@ async function loadData() {
   S.winnersBy = {};
   win.data.forEach((w) => { (S.winnersBy[w.game_id] = S.winnersBy[w.game_id] || []).push(w.player_id); });
 
-  S.entries = []; S.picks = []; S.live = []; S.gw = null; S.fixtures = []; S.avail = []; S.money = null; S.moneyBy = {};
+  S.entries = []; S.picks = []; S.live = []; S.locked = null; S.gw = null; S.fixtures = []; S.avail = []; S.money = null; S.moneyBy = {};
   const g = S.game;
   if (g) {
     const [en, pk, gw, fx] = await Promise.all([
@@ -281,6 +281,8 @@ async function loadData() {
     for (const r of [en, pk, gw, fx]) if (r.error) throw r.error;
     S.entries = en.data; S.picks = pk.data; S.gw = gw.data; S.fixtures = fx.data.slice().sort(fxSort);
     S.live = [];
+    // Who has locked in this gameweek (yes or no, never the team). Not needed once picks are public.
+    if (["entries_open", "running"].includes(g.status) && !passed()) { const ls = await sb.rpc("pick_status_public"); S.locked = ls.error ? null : Object.fromEntries((ls.data || []).map((x) => [x.player_id, !!x.has_picked])); }
     if (g.status === "running" && passed()) { const lv = await sb.rpc("gameweek_live", { p_game: g.id }); S.live = lv.error ? [] : (lv.data || []); }
     const mine = S.entries.find((e) => e.player_id === id);
     if (mine && (mine.paid || g.status === "entries_open") && mine.status === "alive" && ["entries_open", "running"].includes(g.status)) {
@@ -704,7 +706,8 @@ function viewPlayers() {
     const cur = pks.find((p) => p.gameweek === g.current_gameweek);
     const trail = trailOf(e.player_id, 3);
     const open = ["entries_open", "running"].includes(g.status);
-    if (e.status !== "out" && open && !cur) trail.push(passed() ? "No pick" : "hidden");
+    const lk = e.status === "alive" && !passed() && S.locked ? (S.locked[e.player_id] ? "yes" : "no") : "";
+    if (e.status !== "out" && open && !cur) trail.push(passed() ? "No pick" : lk === "no" ? "Not picked yet" : "hidden");
     let curTxt = trail.join(" | ");
     const so = e.status !== "out" && outSoFar(e.player_id);
     if (so) curTxt = (curTxt ? curTxt + " · " : "") + (liveResult(e.player_id) === "drew" ? "Drew" : "Lost") + ", out once settled";
@@ -713,7 +716,7 @@ function viewPlayers() {
     const label = e.status === "out" || so ? "" : ++num + ". ";
     const hist = pks.length ? pks.map((p) => `<div><span>GW${p.gameweek} · ${esc(S.teamName[p.team_id])}</span><span class="chip ${p.outcome}">${OUTCOME[p.outcome]}</span></div>`).join("") : `<div><span>No picks to show yet</span></div>`;
     return `<details${e.status === "out" || so ? ` style="opacity:.6"` : ""}><summary><div><b>${label}${esc(S.names[e.player_id] || "Player")}${e.player_id === uid() ? " (you)" : ""}</b>
-      <div class="muted small">${esc(curTxt)}</div></div><span class="chip ${so ? "out" : e.status}">${so ? "Out" : e.status === "alive" ? "In" : e.status === "winner" ? "Winner" : "Out"}</span></summary><div class="hist">${hist}</div></details>`;
+      <div class="muted small">${esc(curTxt)}</div></div><span class="chip ${so ? "out" : lk === "no" ? "" : e.status}">${so ? "Out" : lk === "yes" ? "Locked in" : e.status === "alive" ? "In" : e.status === "winner" ? "Winner" : "Out"}</span></summary><div class="hist">${hist}</div></details>`;
   }).join("");
   return `<h2>Players</h2>${teamSummaryCard()}<div class="card"><div class="row"><b>${alive} in</b><span class="muted">${list.length - alive} out · ${list.length} paid</span></div></div>
     <div class="card" style="padding:4px 16px">${rows || `<p class="muted" style="padding:12px 0;margin:0">No paid players yet.</p>`}</div>
@@ -750,7 +753,7 @@ function viewRules() {
     <h3 style="margin-top:0">The game</h3>
     <p>Pick one team to win each gameweek. Win and you're through. Draw, lose or forget to pick and you're out. You can change your pick until the deadline.</p>
     <h3>Deadline</h3>
-    <p>The first kick-off of the gameweek, shown in the app (Friday, if there's a Friday match). Other players' picks stay hidden until then, and the organiser keeps a backup record. There's no WhatsApp group to save you from needing another one, so check the app.</p>
+    <p>The first kick-off of the gameweek, shown in the app (Friday, if there's a Friday match). Other players' picks stay hidden until then, though the Players tab shows who has locked in. The organiser keeps a backup record. There's no WhatsApp group to save you from needing another one, so check the app.</p>
     <h3>One use per team</h3>
     <p>No picking Liverpool every week, sorry. Used teams drop off your list after each gameweek, and after all 20 it resets.</p>
     <h3>Buy-backs</h3>
@@ -1082,7 +1085,9 @@ function admPickBlock() {
   if (!rows.length) return `<div class="card"><h3>Picks</h3><p class="muted small" style="margin:0">No paid players yet.</p></div>`;
   const nameOf = (id) => (ADM.players.find((p) => p.player_id === id) || {}).display_name || "Player";
   const unpaidTag = (id) => { const q = ADM.players.find((p) => p.player_id === id); return q && q.entry_id && !q.paid ? " (unpaid)" : ""; };
-  const todo = rows.filter((r) => !r.has_picked).sort((a, b) => (ADM.push && ADM.push[a.player_id] ? 1 : 0) - (ADM.push && ADM.push[b.player_id] ? 1 : 0)), done = rows.filter((r) => r.has_picked);
+  const lockSort = (a, b) => (a.locked_at ? new Date(a.locked_at).getTime() : 0) - (b.locked_at ? new Date(b.locked_at).getTime() : 0);
+  const stamp = (iso) => iso ? " \u00b7 " + new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short" }).format(new Date(iso)) + " " + ukTimeFmt.format(new Date(iso)) : "";
+  const todo = rows.filter((r) => !r.has_picked).sort((a, b) => (ADM.push && ADM.push[a.player_id] ? 1 : 0) - (ADM.push && ADM.push[b.player_id] ? 1 : 0)), done = rows.filter((r) => r.has_picked).sort(lockSort);
   const dl = S.gw && S.gw.deadline ? when(S.gw.deadline) : "";
   const me = fnameOf(S.profile && S.profile.display_name);
   const list = todo.map((r) => {
@@ -1098,7 +1103,7 @@ function admPickBlock() {
   return `<div class="card"><div class="row"><h3 style="margin:0">Picks for gameweek ${g.current_gameweek}</h3><b class="mono">${done.length}/${rows.length}</b></div>
     <div style="height:8px;border-radius:999px;background:var(--card2);margin:10px 0 12px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--lime)"></div></div>
     ${todo.length ? `<div class="eyebrow muted">Still to pick (${todo.length})</div>${list}` : `<p style="margin:0">Everyone is locked in.</p>`}
-    ${done.length ? `<div class="eyebrow muted" style="margin-top:12px">Locked in (${done.length})</div><div class="chips">${done.map((r) => `<span class="pchip">${esc(nameOf(r.player_id) + unpaidTag(r.player_id))}</span>`).join("")}</div>` : ""}
+    ${done.length ? `<div class="eyebrow muted" style="margin-top:12px">Locked in (${done.length})</div><p class="muted small" style="margin:4px 0 0">In the order they locked in, earliest first. The last name is the last to lock in. The time is when the pick was last saved.</p><div class="chips">${done.map((r, i) => `<span class="pchip">${i + 1}. ${esc(nameOf(r.player_id) + unpaidTag(r.player_id))}${esc(stamp(r.locked_at))}</span>`).join("")}</div>` : ""}
     <p class="muted small" style="margin:10px 0 0">This shows who has picked, never which team, so picks stay hidden until the deadline.</p></div>`;
 }
 
@@ -1620,7 +1625,7 @@ document.addEventListener("visibilitychange", async () => {
 // While the app is open on a running game, check for new scores and results every 90 seconds. Redraws only if something changed.
 setInterval(async () => {
   if (document.visibilityState !== "visible" || !S.session || !S.game || S.game.status !== "running" || !["week", "players", "pot"].includes(S.tab) || S.teamModal != null) return;
-  const sig = () => JSON.stringify([S.fixtures.map((f) => [f.id, f.status, f.home_goals, f.away_goals, f.kickoff]), S.entries.map((e) => [e.id, e.status, e.paid]), S.game && [S.game.current_gameweek, S.game.status], S.picks.length]);
+  const sig = () => JSON.stringify([S.fixtures.map((f) => [f.id, f.status, f.home_goals, f.away_goals, f.kickoff]), S.entries.map((e) => [e.id, e.status, e.paid]), S.game && [S.game.current_gameweek, S.game.status], S.picks.length, S.locked]);
   const before = sig();
   try { await loadData(); } catch (e) { return; }
   if (sig() !== before) render();
