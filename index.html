@@ -417,7 +417,10 @@ const pendingBuyBack = () => S.game ? S.myBuybacks.find((b) => b.gameweek === S.
 function deadlineCard() {
   const d = deadline();
   const live = S.entries.filter((e) => e.paid && e.status !== "held" && e.status !== "out" && !outSoFar(e.player_id)).length;
-  const right = `<div class="tile"><span>${S.game.status === "running" ? "Still in" : "Players"}</span><b>${live}</b></div>`;
+  const started = S.entries.filter((e) => e.paid && e.status !== "held").length;
+  const right = S.game.status === "running"
+    ? `<div class="tile"><span>Still in</span><b>${live}${started > live ? " from " + started : ""}</b><small>people</small></div>`
+    : `<div class="tile"><span>Players</span><b>${live}</b></div>`;
   if (!S.gw || !d) return `<div class="bento"><div class="tile wide"><span>Picks are not open yet</span><small>Kick-off times for gameweek ${S.game.current_gameweek} are not confirmed. Picks open once the organiser sets them.</small></div></div>`;
   if (passed()) return `<div class="bento"><div class="tile"><span>Picks closed</span><b class="sm">${esc(when(S.gw.deadline))}</b></div>${right}</div>`;
   return `<div class="bento"><div class="tile"><span>Picks close in</span><b id="cd">--</b><small>${esc(when(S.gw.deadline))} UK</small></div>${right}</div>`;
@@ -445,6 +448,14 @@ function pickResultCard() {
   else if (f.status === "postponed") line = `${esc(h)} v ${esc(a)} has been postponed. Your pick is void and you stay in.`;
   else line = `${esc(h)} v ${esc(a)} · ${esc(when(f.kickoff))}. Result to follow.`;
   return `<div class="card"><div class="eyebrow muted">Your match</div><p style="margin:4px 0 0">${line}</p></div>`;
+}
+// Display only. After a settle, a survivor is told which team got them through. The database decided it.
+function throughNote() {
+  const g = S.game, e = myEntry();
+  if (!g || !e || e.status !== "alive" || g.status !== "running" || g.current_gameweek <= g.start_gameweek || !canPick()) return "";
+  const prev = S.picks.find((p) => p.player_id === uid() && p.gameweek === g.current_gameweek - 1 && p.outcome === "won");
+  if (!prev) return "";
+  return `<div class="msg ok"><b>You're through to gameweek ${g.current_gameweek}.</b> ${esc(S.teamName[prev.team_id] || "Your team")} won for you in gameweek ${g.current_gameweek - 1}.</div>`;
 }
 function heroCard() {
   const mine = myPickNow(); const open = !!deadline() && !passed();
@@ -486,7 +497,7 @@ function pickList() {
   const rows = fixtureLayout() || S.avail.map((t) => `<button class="team ${S.sel === t.team_id ? "sel" : ""}" data-act="sel" data-id="${t.team_id}">
     ${badge(t.team_id)}<div><b>${esc(S.teamName[t.team_id] || t.team_name)}</b><span>${t.is_home ? "Home" : "Away"} v ${esc(t.opponent_name)} · ${esc(when(t.kickoff))}</span></div></button>`).join("");
   const usedAny = S.picks.some((p) => p.player_id === uid() && p.gameweek < S.game.current_gameweek);
-  return `<h3 style="margin:6px 2px ${usedAny ? "4px" : "10px"}">${mine ? "Tap another team to change your pick" : "Tap the team you think will win"}</h3>${usedAny ? `<p class="muted small" style="margin:0 2px 10px">Teams in grey are ones you've already picked in this game. You can only use each team once.</p>` : ""}${rows}
+  return `<h3 style="margin:6px 2px ${usedAny ? "4px" : "10px"}">${mine ? "Tap another team to change your pick" : "Tap the team you think will win"}</h3>${usedAny ? `<p class="muted small" style="margin:0 2px 10px">You can only use each team once. Teams in grey are ones you've already picked in this game.</p>` : ""}${rows}
     <p class="muted small" style="margin:4px 2px 14px">Tap your chosen team again to remove it. Nobody else can see your pick until the deadline.</p>`;
 }
 
@@ -622,7 +633,7 @@ function viewWeek() {
   if (S.loadError) return `<div class="msg err">${esc(S.loadError)}</div>`;
   if (!g) return `<div class="card"><h2>No game yet</h2><p class="muted">The organiser has not opened a game. You will see it here as soon as one is open.</p></div>`;
   const e = myEntry(); const me = uid();
-  const head = `<div class="row" style="margin-bottom:8px"><h2 style="margin:0">${esc(gname(g))}</h2>
+  const head = `<div class="row" style="margin-bottom:8px"><h2 style="margin:0">${["entries_open", "running"].includes(g.status) ? "Gameweek " + g.current_gameweek : esc(gname(g))}</h2>
     <span class="chip">${{ entries_open: "Entries open", running: "Running", finished: "Finished", rolled_over: "Rolled over" }[g.status]}</span></div>`;
   if (S.profile && S.profile.is_admin) {
     return head + `${promoCard()}<button class="btn" style="margin-bottom:12px" data-act="admin">Open Admin tools</button>${["entries_open", "running"].includes(g.status) ? deadlineCard() : ""}${fixturesPreview("Gameweek " + g.current_gameweek + " fixtures")}${shareCard()}`;
@@ -663,7 +674,7 @@ function viewWeek() {
     const waiting = g.status === "entries_open" ? `<p class="muted small" style="margin:0 2px 14px">The game starts once the first deadline passes, as long as at least ${g.min_entrants} players have paid. You can make your pick now.</p>` : "";
     const pb = pendingBuyBack();
     const pbCard = pb && !passed() ? `<div class="card red"><h3>Buy-back payment due</h3><p style="margin:0">Please pay <b>${gbp(pb.fee)}</b> before the deadline below. You can pick now, but you are only back in once the organiser has marked you as paid.</p>${payButton(pb.fee)}</div>` : "";
-    body = `${pbCard}${heroCard()}${pickResultCard()}${deadlineCard()}${pickList()}${leftCard()}${outSoFarCard()}${liveFixtures()}${historyCard()}${waiting}`;
+    body = `${throughNote()}${pbCard}${heroCard()}${pickResultCard()}${deadlineCard()}${pickList()}${leftCard()}${outSoFarCard()}${liveFixtures()}${historyCard()}${waiting}`;
   }
   return head + promoCard() + phoneBanner + body + shareCard();
 }
@@ -1321,15 +1332,24 @@ function render() {
   }
   startCountdown();
 }
+// Days and the nearest hour until the last 12 hours, then hours and minutes, then minutes.
+function countdownText(s) {
+  if (s > 12 * 3600) {
+    const h = Math.round(s / 3600), days = Math.floor(h / 24), hrs = h % 24;
+    return days ? days + "d" + (hrs ? " " + hrs + "h" : "") : hrs + "h";
+  }
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  if (h) return h + "h " + String(m).padStart(2, "0") + "m";
+  return m ? m + "m" : "under 1m";
+}
 function startCountdown() {
   const el = document.getElementById("cd"); const d = deadline();
   if (!el || !d) return;
   const tick = () => {
-    let s = Math.floor((d.getTime() - Date.now()) / 1000);
+    const s = Math.floor((d.getTime() - Date.now()) / 1000);
     if (s <= 0) { clearInterval(cdTimer); refresh(); return; }
-    const days = Math.floor(s / 86400); s -= days * 86400;
-    const h = Math.floor(s / 3600); s -= h * 3600; const m = Math.floor(s / 60); s -= m * 60;
-    el.textContent = days ? days + "d " + h + "h " + String(m).padStart(2, "0") + "m" : h + "h " + String(m).padStart(2, "0") + "m " + String(s).padStart(2, "0") + "s";
+    el.textContent = countdownText(s);
+    el.style.color = s < 3600 ? "var(--coral)" : s < 3 * 3600 ? "var(--amber)" : "";
   };
   tick(); cdTimer = setInterval(tick, 1000);
 }
