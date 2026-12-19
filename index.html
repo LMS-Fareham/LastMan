@@ -403,15 +403,15 @@ function lastMatchText() {
   return fx ? S.teamName[fx.home_team_id] + " v " + S.teamName[fx.away_team_id] + ", " + when(fx.kickoff) : "";
 }
 function buyBackNote(fee) {
-  const g = S.game; if (!g || g.current_gameweek > g.start_gameweek + 1 || g.current_gameweek >= 38) return "";
+  const g = S.game; if (!g || g.current_gameweek > g.start_gameweek || g.current_gameweek >= 38) return "";
   const lm = lastMatchText();
-  return ` You can buy back in for ${gbp(fee)} once the gameweek is settled${lm ? " after the last match (" + esc(lm) + ")" : ""}, before the next deadline.` + (g.current_gameweek === g.start_gameweek + 1 ? " This is the last gameweek you can buy back in." : "");
+  return ` You can buy back in for ${gbp(fee)} once the gameweek is settled${lm ? " after the last match (" + esc(lm) + ")" : ""}, before the next deadline.` + " This is the only gameweek you can buy back in.";
 }
-// Buy-backs: out in the first 2 gameweeks, and the next deadline has not passed.
+// Buy-backs: out in the first gameweek of the game, and the next deadline has not passed.
 function canBuyBack() {
   const g = S.game, e = myEntry();
   return !!(g && e && g.status === "running" && e.paid && e.status === "out" && e.out_gameweek === g.current_gameweek - 1
-    && e.out_gameweek <= g.start_gameweek + 1 && deadline() && !passed());
+    && e.out_gameweek <= g.start_gameweek && deadline() && !passed());
 }
 const pendingBuyBack = () => S.game ? S.myBuybacks.find((b) => b.gameweek === S.game.current_gameweek && !b.paid) : null;
 
@@ -588,7 +588,7 @@ function outSoFarCard() {
     .sort((a, b) => a.n.localeCompare(b.n));
   if (!rows.length) return "";
   return `<div class="card"><h3>Knocked out so far (${rows.length})</h3>${rows.map((x) => `<div class="stat"><span>${esc(x.n)} <span class="muted small">${esc(x.t)}</span></span><span class="chip out">${x.r === "drew" ? "Drew" : "Lost"}</span></div>`).join("")}
-    <p class="muted small" style="margin:8px 0 0">Made final when the organiser settles the gameweek, after the last match.${g.current_gameweek <= g.start_gameweek + 1 ? " Anyone out can then buy back in before the next deadline." : ""}</p></div>`;
+    <p class="muted small" style="margin:8px 0 0">Made final when the organiser settles the gameweek, after the last match.${g.current_gameweek <= g.start_gameweek ? " Anyone out can then buy back in before the next deadline." : ""}</p></div>`;
 }
 const liveFixtures = () => S.game && S.game.status === "running" && passed() ? fixturesPreview("Gameweek " + S.game.current_gameweek + " fixtures and scores") : "";
 function fixturesPreview(title) {
@@ -667,7 +667,7 @@ function viewWeek() {
     body = `<div class="card red"><h3>Payment due</h3><p style="margin:0">Please pay <b>${gbp(e.fee_due)}</b> before the first deadline below. You can choose your team now, but it only counts once the organiser has marked you as paid.</p>${payButton(e.fee_due)}</div>${costNote()}${heroCard()}${deadlineCard()}${pickList()}${leftCard()}`;
   } else if (e.status === "out") {
     const mine = myPickNow();
-    const bbCard = canBuyBack() ? `<div class="card red"><h3>Want back in?</h3><p style="margin:0 0 10px">Buy back in for <b>${gbp(e.fee_due)}</b>, what you paid to enter. Do it before ${esc(when(S.gw.deadline))}. Teams you have used stay used.${e.out_gameweek === S.game.start_gameweek + 1 ? " <b>This is your last chance to buy back in.</b>" : ""}</p><button class="btn" data-act="buyback" data-fee="${esc(e.fee_due)}" ${S.busy ? "disabled" : ""}>Buy back in for ${gbp(e.fee_due)}</button></div>` : "";
+    const bbCard = canBuyBack() ? `<div class="card red"><h3>Want back in?</h3><p style="margin:0 0 10px">Buy back in for <b>${gbp(e.fee_due)}</b>, what you paid to enter. Do it before ${esc(when(S.gw.deadline))}. Teams you have used stay used. <b>This is your last chance to buy back in.</b></p><button class="btn" data-act="buyback" data-fee="${esc(e.fee_due)}" ${S.busy ? "disabled" : ""}>Buy back in for ${gbp(e.fee_due)}</button></div>` : "";
     body = `${bbCard}<div class="card"><h3>You are out</h3><p style="margin:0">Out in gameweek ${e.out_gameweek}: ${esc(REASON[e.out_reason] || "")}. You can still follow the game on the Players tab.</p></div>${leftCard()}${outSoFarCard()}${liveFixtures()}${historyCard()}`;
   } else if (e.status === "winner") {
     body = `<div class="card red"><h3>You won</h3><p style="margin:0">Congratulations. The organiser will arrange your prize.</p></div>`;
@@ -769,13 +769,13 @@ function viewRules() {
     <h3>One use per team</h3>
     <p>No picking Liverpool every week, sorry. Used teams drop off your list after each gameweek, and after all 20 it resets.</p>
     <h3>Buy-backs</h3>
-    <p>Knocked out in the first 2 gameweeks of a game? A gameweek is a round of fixtures, not a calendar week${S.game ? " (this game: " + S.game.start_gameweek + " and " + (S.game.start_gameweek + 1) + ")" : ""}. You can buy back in before the next deadline for what you paid to enter, every time you go out in those 2 gameweeks. Used teams stay used. It counts once the organiser has marked you paid. After that, out is out.</p>
+    <p>Knocked out in the first gameweek of a game? A gameweek is a round of fixtures, not a calendar week${S.game ? " (this game: " + S.game.start_gameweek + ")" : ""}. You can buy back in before the next deadline for what you paid to enter. Used teams stay used. It counts once the organiser has marked you paid. After that, out is out.</p>
     <h3>Blank gameweeks</h3>
     <p>No match that week? That team isn't on your list and stays available for later.</p>
     <h3>Postponed matches</h3>
     <p>Your pick is void, you stay in, and the team goes back on your list.</p>
     <h3>Winning</h3>
-    <p>Last player standing wins, but a game can't finish until the first 2 gameweeks are done. If several are left after the final gameweek, they share the pot. After the first 2 gameweeks, if everyone goes out in the same week, the pot rolls over. Returning players re-enter for \u00a35 and new players pay \u00a315, then \u00a320, and so on.</p>
+    <p>Last player standing wins, but a game can't finish until the first gameweek is done. If several are left after the final gameweek, they share the pot. After the first gameweek, if everyone goes out in the same week, the pot rolls over. Returning players re-enter for \u00a35 and new players pay \u00a315, then \u00a320, and so on.</p>
     <h3>Starting</h3>
     <p>A game needs 2 paid players. You can pick as soon as you join, but it only counts once you're marked as paid before the first deadline. Unpaid entries are held for the next game.</p>
     <h3>The money</h3>
@@ -1075,7 +1075,7 @@ function admBackupCard() {
   return `<div class="card" data-backupcard><h3>Download your backup</h3><p class="muted small">Picks are now locked. Keep a copy so you can carry on by hand if you ever need to.</p><button class="btn" data-act="admexport">Download Excel backup</button></div>`;
 }
 // Players who went out last gameweek and can still buy back in. Display only: the database decides who really can.
-const buybackGone = () => { const g = S.game; return !g || g.status !== "running" ? [] : S.entries.filter((e) => e.paid && e.status === "out" && e.out_gameweek === g.current_gameweek - 1 && e.out_gameweek <= g.start_gameweek + 1
+const buybackGone = () => { const g = S.game; return !g || g.status !== "running" ? [] : S.entries.filter((e) => e.paid && e.status === "out" && e.out_gameweek === g.current_gameweek - 1 && e.out_gameweek <= g.start_gameweek
   && !ADM.bb.some((k) => k.player_id === e.player_id && k.gameweek === g.current_gameweek)).sort(byName); };
 const sumTile = (act, id, label, val, sub, hot, wide) => `<button class="tile${wide ? " wide" : ""}" data-act="${act}" data-id="${id}"><span>${label}</span><b${hot ? ' style="color:var(--coral)"' : ""}>${val}</b><small>${sub}</small></button>`;
 // New game or rollover, while entries are open: who has paid, who still needs to, who has not joined. Display only.
@@ -1105,7 +1105,7 @@ function admBuybackNudge() {
   const left = timeLeft(S.gw.deadline), me = fnameOf(S.profile && S.profile.display_name);
   const rows = gone.map((e) => {
     const ph = ADM.contacts[e.player_id], nm = S.names[e.player_id] || "Player";
-    const msg = "Hi " + fnameOf(nm) + ", it's " + me + ". You went out in gameweek " + e.out_gameweek + ", but you can buy back in for " + gbp(e.fee_due) + " before picks close in " + left + "." + (e.out_gameweek === g.start_gameweek + 1 ? " This is the final week you have the option to buy yourself back into the game." : "") + " Open the app and tap Want back in? " + APP_URL;
+    const msg = "Hi " + fnameOf(nm) + ", it's " + me + ". You went out in gameweek " + e.out_gameweek + ", but you can buy back in for " + gbp(e.fee_due) + " before picks close in " + left + "." + " This is the final week you have the option to buy yourself back into the game." + " Open the app and tap Want back in? " + APP_URL;
     return `<div class="rp"><div style="min-width:0"><b>${esc(nm)}</b><div class="muted small">${ph ? esc(ph) : "No mobile number saved"} · ${gbp(e.fee_due)}</div></div>
       <div style="margin-left:auto">${ph ? `<a class="sbtn on" target="_blank" rel="noopener" href="${esc(waLink(ph, msg))}">Nudge</a>` : ""}</div></div>`;
   }).join("");
