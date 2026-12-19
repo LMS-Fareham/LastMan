@@ -701,8 +701,9 @@ function teamSummaryCard() {
   const g = S.game; if (!g || g.status !== "running" || !passed()) return "";
   const t = teamCounts(); if (!t.rows.length) return "";
   const max = Math.max(...t.rows.map((r) => r[1]));
-  const row = (n, c, col, id) => `<button class="rowbtn" data-act="teamwho" data-id="${id}"><div class="row"><span>${esc(n)}</span><b class="mono">${c}</b></div><div style="height:6px;border-radius:99px;background:var(--card2);margin-top:4px;overflow:hidden"><div style="height:100%;width:${Math.round((c / max) * 100)}%;background:${col}"></div></div></button>`;
-  return `<div class="card"><h3>Gameweek ${g.current_gameweek} team summary</h3><p class="muted small" style="margin:0 0 4px">Tap a team to see who picked it.</p>${t.rows.map((r) => row(r[0], r[1], "var(--lime)", r[2])).join("")}${t.none ? row("No pick", t.none, "var(--coral)", 0) : ""}</div>`;
+  const out = {}; (S.live || []).forEach((x) => { if (x.result === "drew" || x.result === "lost") out[x.team_id] = x.result; });
+  const row = (n, c, col, id) => `<button class="rowbtn" data-act="teamwho" data-id="${id}"><div class="row"><span>${esc(n)}${out[id] ? ` <span class="small" style="color:var(--coral)">${out[id] === "drew" ? "Drew" : "Lost"}</span>` : ""}</span><b class="mono">${c}</b></div><div style="height:6px;border-radius:99px;background:var(--card2);margin-top:4px;overflow:hidden"><div style="height:100%;width:${Math.round((c / max) * 100)}%;background:${col}"></div></div></button>`;
+  return `<div class="card"><h3>Gameweek ${g.current_gameweek} team summary</h3><p class="muted small" style="margin:0 0 4px">Tap a team to see who picked it.</p>${t.rows.map((r) => row(r[0], r[1], out[r[2]] ? "var(--coral)" : "var(--lime)", r[2])).join("")}${t.none ? row("No pick", t.none, "var(--coral)", 0) : ""}</div>`;
 }
 function viewPlayers() {
   const g = S.game;
