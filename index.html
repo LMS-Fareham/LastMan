@@ -270,7 +270,7 @@ async function loadData() {
   S.winnersBy = {};
   win.data.forEach((w) => { (S.winnersBy[w.game_id] = S.winnersBy[w.game_id] || []).push(w.player_id); });
 
-  S.entries = []; S.picks = []; S.live = []; S.locked = null; S.gw = null; S.fixtures = []; S.avail = []; S.money = null; S.moneyBy = {};
+  S.entries = []; S.picks = []; S.live = []; S.nextFx = []; S.locked = null; S.gw = null; S.fixtures = []; S.avail = []; S.money = null; S.moneyBy = {};
   const g = S.game;
   if (g) {
     const [en, pk, gw, fx] = await Promise.all([
@@ -282,6 +282,8 @@ async function loadData() {
     for (const r of [en, pk, gw, fx]) if (r.error) throw r.error;
     S.entries = en.data; S.picks = pk.data; S.gw = gw.data; S.fixtures = fx.data.slice().sort(fxSort);
     S.live = [];
+    // Admin only: the next gameweek's fixtures, for a look ahead on the Play screen.
+    if (S.profile && S.profile.is_admin && g.status === "running" && g.current_gameweek < 38) { const nx = await sb.from("fixtures").select("*").eq("gameweek", g.current_gameweek + 1); S.nextFx = nx.error ? [] : nx.data.slice().sort(fxSort); }
     // Who has locked in this gameweek (yes or no, never the team). Not needed once picks are public.
     if (["entries_open", "running"].includes(g.status) && !passed()) { const ls = await sb.rpc("pick_status_public"); S.locked = ls.error ? null : Object.fromEntries((ls.data || []).map((x) => [x.player_id, !!x.has_picked])); }
     if (g.status === "running" && passed()) { const lv = await sb.rpc("gameweek_live", { p_game: g.id }); S.live = lv.error ? [] : (lv.data || []); }
@@ -591,8 +593,8 @@ function outSoFarCard() {
     <p class="muted small" style="margin:8px 0 0">Made final when the organiser settles the gameweek, after the last match.${g.current_gameweek <= g.start_gameweek ? " Anyone out can then buy back in before the next deadline." : ""}</p></div>`;
 }
 const liveFixtures = () => S.game && S.game.status === "running" && passed() ? fixturesPreview("Gameweek " + S.game.current_gameweek + " fixtures and scores") : "";
-function fixturesPreview(title) {
-  const list = S.fixtures.slice();
+function fixturesPreview(title, only) {
+  const list = (only || S.fixtures).slice();
   if (!list.length) return "";
   const dfmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long" });
   const tfmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -629,6 +631,13 @@ function promoCard() {
     <div class="two"><button class="sbtn on" data-act="pushon">Turn on</button><button class="sbtn" data-act="promono" data-id="push">Not now</button></div></div>`;
 }
 
+// Admin only: the next gameweek's loaded fixtures, so you can check them before this one is settled.
+function nextFixturesAdmin() {
+  const g = S.game; if (!g || !S.profile || !S.profile.is_admin || g.status !== "running") return "";
+  const n = g.current_gameweek + 1;
+  if (!(S.nextFx || []).length) return `<div class="card"><h3>Gameweek ${n} fixtures (only you see this)</h3><p class="muted small" style="margin:0">None loaded yet. Add them under Admin, Fixtures.</p></div>`;
+  return fixturesPreview("Gameweek " + n + " fixtures (only you see this)", S.nextFx);
+}
 function viewWeek() {
   const g = S.game;
   if (S.loadError) return `<div class="msg err">${esc(S.loadError)}</div>`;
@@ -637,7 +646,7 @@ function viewWeek() {
   const head = `<div class="row" style="margin-bottom:8px"><h2 style="margin:0">${["entries_open", "running"].includes(g.status) ? "Gameweek " + g.current_gameweek : esc(gname(g))}</h2>
     <span class="chip">${{ entries_open: "Entries open", running: "Running", finished: "Finished", rolled_over: "Rolled over" }[g.status]}</span></div>`;
   if (S.profile && S.profile.is_admin) {
-    return head + `${promoCard()}<button class="btn" style="margin-bottom:12px" data-act="admin">Open Admin tools</button>${["entries_open", "running"].includes(g.status) ? deadlineCard() : ""}${fixturesPreview("Gameweek " + g.current_gameweek + " fixtures")}${shareCard()}`;
+    return head + `${promoCard()}<button class="btn" style="margin-bottom:12px" data-act="admin">Open Admin tools</button>${["entries_open", "running"].includes(g.status) ? deadlineCard() : ""}${g.status === "running" && passed() ? leftCard() + outSoFarCard() + liveFixtures() + nextFixturesAdmin() : fixturesPreview("Gameweek " + g.current_gameweek + " fixtures")}${shareCard()}`;
   }
   let body = "";
   const phoneBanner = S.phone === null && !["finished", "rolled_over"].includes(g.status)
