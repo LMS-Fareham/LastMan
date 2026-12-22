@@ -415,6 +415,8 @@ function canBuyBack() {
   return !!(g && e && g.status === "running" && e.paid && e.status === "out" && e.out_gameweek === g.current_gameweek - 1
     && e.out_gameweek <= g.start_gameweek && deadline() && !passed());
 }
+// Display only. A game that rolled over with players still in means the season ended with nobody winning.
+const seasonRolled = () => !!S.game && S.game.status === "rolled_over" && S.entries.some((e) => e.status === "alive");
 const pendingBuyBack = () => S.game ? S.myBuybacks.find((b) => b.gameweek === S.game.current_gameweek && !b.paid) : null;
 
 function deadlineCard() {
@@ -659,7 +661,7 @@ function viewWeek() {
       ${S.money ? `<p class="muted" style="margin:8px 0 0">Winner's pot: ${gbp(S.money.winner_pot)}${w.length > 1 ? " shared between " + w.length : ""}</p>` : ""}</div>
       <p class="muted">The organiser will open the next game when ready.</p>`;
   } else if (g.status === "rolled_over") {
-    body = `<div class="card red"><h3>Nobody survived</h3><p style="margin:0">The pot of <b>${gbp(S.money?.total_pot)}</b> rolls over into the next game. Anyone who played this game can re-enter for £5. New players pay ${gbp(Number(g.entry_fee) + Number(g.renewal_fee))}, the total everyone who has played so far has paid in.</p></div>
+    body = `<div class="card red"><h3>${seasonRolled() ? "The season is over" : "Nobody survived"}</h3><p style="margin:0">${seasonRolled() ? "Nobody won it by the end of the season. " : ""}The pot of <b>${gbp(S.money?.total_pot)}</b> rolls over into the next game. Anyone who played this game can re-enter for £5. New players pay ${gbp(Number(g.entry_fee) + Number(g.renewal_fee))}, the total everyone who has played so far has paid in.</p></div>
       <p class="muted">The organiser will open the next game soon.</p>`;
   } else if (!e) {
     const hc = heldCarried();
@@ -785,7 +787,7 @@ function viewRules() {
     <h3>Postponed matches</h3>
     <p>Your pick is void, you stay in, and the team goes back on your list.</p>
     <h3>Winning</h3>
-    <p>Last player standing wins, but a game can't finish until the first gameweek is done. If several are left after the final gameweek, they share the pot. After the first gameweek, if everyone goes out in the same week, the pot rolls over. Returning players re-enter for \u00a35 and new players pay \u00a315, then \u00a320, and so on.</p>
+    <p>Last player standing wins, but a game can't finish until the first gameweek is done. If several are still in after the final gameweek of the season, nobody wins and the pot rolls over to the first gameweek of next season. After the first gameweek, if everyone goes out in the same week, the pot rolls over too. Returning players re-enter for \u00a35 and new players pay \u00a315, then \u00a320, and so on.</p>
     <h3>Starting</h3>
     <p>A game needs 2 paid players. You can pick as soon as you join, but it only counts once you're marked as paid before the first deadline. Unpaid entries are held for the next game.</p>
     <h3>The money</h3>
@@ -1176,7 +1178,7 @@ function admPreview() {
     const inn = p.status === "alive" || p.status === "winner";
     return `<div class="row"><span>${esc(S.names[p.player_id] || "Player")} <span class="muted small">${esc(t)}</span></span><b style="color:var(${inn ? "--lime" : "--coral"})">${esc(st)}</b></div>`;
   }).join("");
-  const res = { rolled_over: "Nobody is left, so the pot rolls over.", winner: "One player is left, so they win.", shared: "The survivors share the pot.", continuing: v.alive + " still in, the game goes on." }[v.result] || "";
+  const res = { rolled_over: "Nobody is left, so the pot rolls over.", winner: "One player is left, so they win.", season_rollover: "End of the season with " + v.alive + " still in, so nobody wins and the pot rolls over to next season.", continuing: v.alive + " still in, the game goes on." }[v.result] || "";
   return `<div class="card"><h3>If you settle now</h3><p class="muted small">Nothing has been changed yet.</p>${rows}<p style="margin:10px 0 0"><b>${esc(res)}</b></p></div>`;
 }
 
@@ -1213,7 +1215,7 @@ function admEnded() {
     return `<div class="card red"><div class="eyebrow">${esc(gname(g))}</div><div class="hname" style="font-size:26px">Finished</div><div class="hsub">Winner: ${w || "none"}${m ? ". Winner's pot " + gbp(m.winner_pot) + "." : ""}</div></div>`;
   }
   return `<div class="card red"><div class="eyebrow">${esc(gname(g))}</div><div class="hname" style="font-size:26px">Rolled over</div>
-    <div class="hsub">Nobody survived. ${m ? gbp(m.total_pot) : "The pot"} carries into the next game. New players will pay ${gbp(Number(g.entry_fee) + Number(g.renewal_fee))}, and anyone who played ${gbp(g.renewal_fee)}.</div></div>`;
+    <div class="hsub">${seasonRolled() ? "Season over, nobody won." : "Nobody survived."} ${m ? gbp(m.total_pot) : "The pot"} carries into the next game. New players will pay ${gbp(Number(g.entry_fee) + Number(g.renewal_fee))}, and anyone who played ${gbp(g.renewal_fee)}.</div></div>`;
 }
 
 // The one place the admin works from: it shows whatever the game needs next.
